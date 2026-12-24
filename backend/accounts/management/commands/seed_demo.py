@@ -5,7 +5,8 @@ Creates (idempotently):
   * super admin  : admin / admin12345
   * agronomist   : agro  / agro12345
   * farmer       : farmer / farmer12345  (managed by agro)
-  * one Land for the farmer
+  * one Land for the farmer, with a boundary (so the Fleet page can plan
+    survey flights over it)
 
 Run: python manage.py seed_demo
 """
@@ -15,6 +16,12 @@ from django.core.management.base import BaseCommand
 
 from accounts.models import Role
 from api.models import Land
+from api.repositories import lands
+
+# ~12 ha of farmland near Blida (GeoJSON, lon/lat).
+NORTH_FIELD = {'type': 'Polygon', 'coordinates': [[
+    [2.8270, 36.4685], [2.8312, 36.4683], [2.8315, 36.4712], [2.8272, 36.4716], [2.8270, 36.4685],
+]]}
 
 User = get_user_model()
 
@@ -48,6 +55,9 @@ class Command(BaseCommand):
                 'longitude': 2.83,
             },
         )
+        if not land.boundary:
+            # Through the repository: area and centre are derived from the boundary.
+            lands.update(land, boundary=NORTH_FIELD)
         self.stdout.write(self.style.SUCCESS('Seed complete:'))
         self.stdout.write('  super admin : admin / admin12345')
         self.stdout.write('  agronomist  : agro / agro12345')
