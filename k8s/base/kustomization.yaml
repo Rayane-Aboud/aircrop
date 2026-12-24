@@ -17,4 +17,5 @@ resources:
 - workers.yaml
 - frontend.yaml
 - flower.yaml
+- fleet.yaml
 - ingress.yaml

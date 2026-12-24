@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sim
+  labels: { app: sim }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: sim }
+  template:
+    metadata:
+      labels: { app: sim }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 1000 }
+      terminationGracePeriodSeconds: 20
+      containers:
+      - name: sim
+        image: aircrop-fleet
+        command: ["python", "-m", "aircrop_fleet.sim"]
+        env:
+        - { name: FLEET_REDIS_URL, value: redis://redis-service:6379/0 }
+        - { name: SIM_CAPACITY, value: "8" }
+        # The fleet service reaches each simulated drone on this pod's IP
+        # (ports 5760, 5770, …), so no Service is needed.
+        - name: SIM_ADVERTISE_HOST
+          valueFrom: { fieldRef: { fieldPath: status.podIP } }
+        - name: POD_NAME
+          valueFrom: { fieldRef: { fieldPath: metadata.name } }
+        resources:
+          requests: { cpu: 200m, memory: 256Mi }
+          limits: { cpu: "2", memory: 1Gi }

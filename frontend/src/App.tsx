@@ -3,6 +3,7 @@ import type { Role } from './api'
 import { useAuth } from './auth'
 import Layout from './components/Layout'
 import Agronomists from './pages/Agronomists'
+import Fleet from './pages/Fleet'
 import LandDetail from './pages/LandDetail'
 import Login from './pages/Login'
 import ProjectDetail from './pages/ProjectDetail'
@@ -48,6 +49,9 @@ function App() {
             <Route path="/projects/:farmerId/lands/:landId" element={<LandDetail />} />
           </>
         )}
+
+        {/* Drones: agronomists and super admins */}
+        {user.role !== 'farmer' && <Route path="/fleet" element={<Fleet />} />}
 
         {/* Super admin */}
         {user.role === 'super_admin' && <Route path="/agronomists" element={<Agronomists />} />}

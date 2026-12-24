@@ -34,3 +34,14 @@ spec:
     - { key: app.kubernetes.io/part-of, operator: In, values: [aircrop] }
   endpoints:
   - { port: metrics, interval: 30s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: aircrop-fleet
+spec:
+  namespaceSelector: { any: true }
+  selector:
+    matchLabels: { app: fleet, app.kubernetes.io/part-of: aircrop }
+  endpoints:
+  - { port: metrics, path: /metrics, interval: 15s }

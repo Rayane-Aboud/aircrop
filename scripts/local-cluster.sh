@@ -30,7 +30,7 @@ case "${1:-}" in
         "$K3S_IMAGE" server --tls-san 127.0.0.1 >/dev/null
     fi
     echo "waiting for k3s..."
-    until in_cluster kubectl get nodes 2>/dev/null | grep -q ' Ready'; do sleep 2; done
+    until grep -q ' Ready' <<<"$(in_cluster kubectl get nodes 2>/dev/null)"; do sleep 2; done
     mkdir -p "$DIR"
     in_cluster cat /etc/rancher/k3s/k3s.yaml \
       | sed "s#https://127.0.0.1:6443#https://127.0.0.1:$API_PORT#" > "$DIR/kubeconfig"
@@ -39,7 +39,7 @@ case "${1:-}" in
     ;;
   load)
     TAG="${2:-dev}"
-    for img in aircrop-backend aircrop-ml aircrop-frontend; do
+    for img in aircrop-backend aircrop-ml aircrop-frontend aircrop-fleet; do
       echo "importing $REGISTRY/$img:$TAG"
       docker save "$REGISTRY/$img:$TAG" | in_cluster ctr -n k8s.io images import - >/dev/null
     done

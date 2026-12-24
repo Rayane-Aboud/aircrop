@@ -20,6 +20,8 @@ scrape_configs:
     static_configs: [{ targets: ['redis-exporter:9121'] }]
   - job_name: postgres
     static_configs: [{ targets: ['postgres-exporter:9187'] }]
+  - job_name: fleet            # drones: link up, armed, battery
+    static_configs: [{ targets: ['fleet:9108'] }]
   - job_name: containers       # CPU, memory, network per container (cAdvisor)
     static_configs: [{ targets: ['cadvisor:8080'] }]
   - job_name: host             # the machine itself: CPU, RAM, disk, network

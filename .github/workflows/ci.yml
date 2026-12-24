@@ -1,6 +1,6 @@
 # CI/CD for Aircrop. Provider-neutral: nothing here names a cloud.
 #
-#   every push / PR   backend tests (SQLite and Postgres), frontend lint+build,
+#   every push / PR   backend tests (SQLite and Postgres), fleet tests, frontend lint+build,
 #                     k8s render + schema check, shellcheck
 #   push to dev       + build and push images tagged sha-<commit> and "dev"
 #   push to staging   + images, then deploy to the "staging" GitHub environment
@@ -77,6 +77,20 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  fleet:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: fleet }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: fleet/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -t . -v
+
   k8s:
     runs-on: ubuntu-latest
     steps:
@@ -88,7 +102,7 @@ jobs:
 
   images:
     if: github.event_name == 'push'
-    needs: [backend, frontend, k8s]
+    needs: [backend, frontend, fleet, k8s]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -100,6 +114,7 @@ jobs:
           - { name: aircrop-backend, context: backend, target: app }
           - { name: aircrop-ml, context: backend, target: ml }
           - { name: aircrop-frontend, context: frontend, target: "" }
+          - { name: aircrop-fleet, context: fleet, target: "" }
     outputs:
       tag: ${{ steps.vars.outputs.tag }}
       registry: ${{ steps.vars.outputs.registry }}

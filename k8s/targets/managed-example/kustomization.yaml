@@ -12,6 +12,7 @@ images:
 - { name: aircrop-backend, newName: registry.example.com/aircrop/aircrop-backend, newTag: staging }
 - { name: aircrop-ml, newName: registry.example.com/aircrop/aircrop-ml, newTag: staging }
 - { name: aircrop-frontend, newName: registry.example.com/aircrop/aircrop-frontend, newTag: staging }
+- { name: aircrop-fleet, newName: registry.example.com/aircrop/aircrop-fleet, newTag: staging }
 patches:
 - target: { kind: Ingress, name: aircrop }
   patch: |-

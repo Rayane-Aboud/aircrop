@@ -3,7 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from accounts.views import UserViewSet
 
-from . import views
+from . import fleet_views, views
 
 router = DefaultRouter()
 router.register('users', UserViewSet, basename='user')
@@ -41,6 +41,12 @@ urlpatterns = [
         views.orthomosaic_download,
         name='orthomosaic-download',
     ),
+    path('fleet/', fleet_views.fleet_state, name='fleet-state'),
+    path('fleet/plan/', fleet_views.plan, name='fleet-plan'),
+    path('fleet/missions/', fleet_views.missions, name='fleet-missions'),
+    path('fleet/vehicles/<str:vehicle_id>/command/', fleet_views.vehicle_command, name='fleet-command'),
+    path('fleet/sim/spawn/', fleet_views.sim_spawn, name='fleet-sim-spawn'),
+    path('fleet/sim/clear/', fleet_views.sim_clear, name='fleet-sim-clear'),
     path('weather/', views.weather_now, name='weather-now'),
     path('healthz', views.healthz, name='healthz'),
     path('readyz', views.readyz, name='readyz'),

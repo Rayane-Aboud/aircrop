@@ -118,6 +118,9 @@
   <tr><td class="fr">FR-09</td><td>View maps</td><td>A finished orthomosaic is shown as map tiles over the land, and its files (GeoTIFF, reports, models) can be downloaded through short-lived signed links.</td><td><span class="tag t-light">api</span></td></tr>
   <tr><td class="fr">FR-10</td><td>Live weather</td><td>Each land shows current conditions and a short forecast. A land without coordinates is geocoded from its place name once.</td><td><span class="tag t-light">api</span></td></tr>
   <tr><td class="fr">FR-11</td><td>Monitor the platform</td><td>An operator sees, in one place, whether every service is up, request rates and errors, queue lengths, task failures, resource use per container and per machine, and the logs of every container; alerts fire on defined thresholds.</td><td><span class="tag t-mon">monitoring</span></td></tr>
+  <tr><td class="fr">FR-12</td><td>Plan survey flights</td><td>An agronomist chooses a land, altitude, overlaps and speed. The system splits the field into flight lines parallel to its longest edge and shares them between N drones, with area, resolution (cm/px), photo count and duration; it warns when a route exceeds one battery and gives the minimum number of drones.</td><td><span class="tag t-light">api</span></td></tr>
+  <tr><td class="fr">FR-13</td><td>Fly and supervise drones</td><td>The plan is sent to the chosen drones, which take off once their autopilot's pre-arm checks pass. The map shows each drone live (position, heading, trail, photo points), with phase, battery and progress; <i>Return home</i> and <i>Land now</i> act at once. Real and simulated drones behave the same.</td><td><span class="tag t-light">api</span> → <span class="tag t-light">fleet</span></td></tr>
+  <tr><td class="fr">FR-14</td><td>Simulate a fleet</td><td>An agronomist starts N simulated drones next to a land; they run the real ArduPilot firmware, so plans can be rehearsed before any field trip.</td><td><span class="tag t-heavy">sim</span></td></tr>
 </table>
 
 <h3>1.3 Non-functional requirements</h3>
@@ -281,6 +284,8 @@
   <tr><td><b>redis</b> <span class="tag t-data">state</span></td><td class="small">valkey 8 + redis_exporter</td><td>Job queues, persisted to disk (append-only file).</td><td class="small">50m / 300m CPU<br>64 / 256 MiB</td><td class="small">1</td></tr>
   <tr><td><b>postgres</b> <span class="tag t-data">state</span></td><td class="small">postgres 16 + postgres_exporter</td><td>All application data.</td><td class="small">250m / 1 CPU<br>512 MiB / 1 GiB</td><td class="small">1</td></tr>
   <tr><td><b>flower</b> <span class="tag t-mon">monitoring</span></td><td class="small">mher/flower 2.2</td><td>Celery task and worker metrics for Prometheus; internal UI.</td><td class="small">50m / 300m CPU<br>128 / 256 MiB</td><td class="small">1</td></tr>
+  <tr><td><b>fleet</b> <span class="tag t-light">light</span></td><td class="small">aircrop-fleet</td><td>The only service that talks to drones (MAVLink): one worker per vehicle, mission upload, arming, telemetry to Redis.</td><td class="small">50m / – CPU<br>96 / 512 MiB</td><td class="small">1 (shard by vehicle later)</td></tr>
+  <tr><td><b>sim</b> <span class="tag t-heavy">optional</span></td><td class="small">aircrop-fleet</td><td>Simulated airfield: up to 8 ArduPilot SITL drones per pod, registered as vehicles.</td><td class="small">200m / 2 CPU<br>256 MiB / 1 GiB</td><td class="small">replicas × 8 drones</td></tr>
 </table>
 <p class="small muted">Plus the monitoring namespace (section 4) and the WebODM stack, which runs on its own host because one large flight needs 16 GB of RAM or more.</p>
 
@@ -308,7 +313,18 @@
   </div>
 </div>
 
-<h3>2.3 Flow of one crop analysis</h3>
+<h3>2.3 Drone fleet: simulated today, real tomorrow</h3>
+<p class="small">Django plans and authorises; the <code>fleet</code> service is the only component that talks to aircraft, over MAVLink, the protocol of ArduPilot and PX4 autopilots. A simulated drone and a real one differ only by the connection URL the fleet uses, so the flights rehearsed on the simulator are the flights flown in the field.</p>
+<table class="small">
+  <tr><th style="width:22%">Vehicle</th><th style="width:36%">Connection URL</th><th>Where the fleet runs</th></tr>
+  <tr><td>Simulated (ArduPilot SITL 4.7.3)</td><td><code>tcp:&lt;sim pod&gt;:5760</code></td><td>anywhere; registered by the airfield</td></tr>
+  <tr><td>Real, telemetry radio</td><td><code>serial:/dev/ttyUSB0:57600</code></td><td>field laptop with the radio plugged in, offline</td></tr>
+  <tr><td>Real, 4G companion computer</td><td><code>udpin:0.0.0.0:14550</code></td><td>field laptop or cloud</td></tr>
+</table>
+<img src="fleet.jpg" alt="Fleet page: six simulated drones surveying a 17.5 ha field" style="width:100%;border:1px solid #d7dde3;border-radius:4px;margin-top:6pt">
+<p class="small muted">Six simulated drones after surveying a 17.5 ha field in the Mitidja: one strip each, photo positions as dots, 820 photos for 793 planned.</p>
+
+<h3>2.4 Flow of one crop analysis</h3>
 <table>
   <tr><th style="width:5%">#</th><th style="width:16%">Container</th><th>Step</th></tr>
   <tr><td>1</td><td>api</td><td><code>POST /api/analyze/</code>: checks the user may use the land, stores the photos on the media volume, creates the analysis (<i>pending</i>), enqueues <code>detect_analysis</code> on queue <code>ml</code>, answers <b>202</b> immediately.</td></tr>
@@ -341,6 +357,10 @@
   <tr><td>POST</td><td><code>/api/orthomosaics/{id}/commit/</code></td><td>Start processing</td><td class="small">admin, agronomist</td></tr>
   <tr><td>GET</td><td><code>/api/orthomosaics/{id}/tiles/{z}/{x}/{y}.png</code></td><td>Map tiles (relayed from WebODM)</td><td class="small">signed link</td></tr>
   <tr><td>GET</td><td><code>/api/orthomosaics/{id}/download/{asset}</code></td><td>Result files (relayed)</td><td class="small">signed link</td></tr>
+  <tr><td>GET</td><td><code>/api/fleet/</code></td><td>Drones: live telemetry, trails, photo points; airfields</td><td class="small">admin, agronomist</td></tr>
+  <tr><td>POST</td><td><code>/api/fleet/plan/</code> · <code>/api/fleet/missions/</code></td><td>Preview a survey · fly it with chosen drones (GET: history)</td><td class="small">admin, agronomist</td></tr>
+  <tr><td>POST</td><td><code>/api/fleet/vehicles/{id}/command/</code></td><td>Return home, land</td><td class="small">admin, agronomist</td></tr>
+  <tr><td>POST</td><td><code>/api/fleet/sim/spawn/</code> · <code>/api/fleet/sim/clear/</code></td><td>Start or remove simulated drones</td><td class="small">admin, agronomist</td></tr>
   <tr><td>GET</td><td><code>/api/weather/</code></td><td>Current weather and forecast (<code>?land=</code> or <code>?lat=&amp;lon=</code>)</td><td class="small">signed in</td></tr>
   <tr><td>GET</td><td><code>/api/samples/</code>, <code>/api/samples/{id}/image/</code></td><td>Demo photos</td><td class="small">anyone</td></tr>
   <tr><td>GET</td><td><code>/api/healthz</code> · <code>/api/readyz</code></td><td>Liveness · readiness (database reachable)</td><td class="small">k3s probes</td></tr>
@@ -363,6 +383,8 @@
   <tr><td>redis</td><td>6379 · 9121</td><td>Redis protocol (queues) · Prometheus metrics</td></tr>
   <tr><td>postgres</td><td>5432 · 9187</td><td>PostgreSQL · Prometheus metrics</td></tr>
   <tr><td>flower</td><td>5555</td><td>Celery UI and <code>/metrics</code></td></tr>
+  <tr><td>fleet</td><td>9108 · MAVLink out</td><td>Prometheus metrics (link up, armed, battery per drone) · Redis keys <code>fleet:*</code> (contract in <code>fleet/aircrop_fleet/protocol.py</code>)</td></tr>
+  <tr><td>sim</td><td>5760 + 10·n</td><td>MAVLink (TCP) per simulated drone, reached on the pod IP · Redis <code>sim:spawn</code>, <code>sim:control</code></td></tr>
   <tr><td>WebODM (external)</td><td>8000 / 8010</td><td><code>/api/token-auth/</code>, <code>/api/projects/</code>, <code>…/tasks/</code> (create, upload, commit, tiles, download)</td></tr>
 </table>
 </div>
@@ -466,6 +488,7 @@ docker compose --profile monitoring up -d            # Grafana at http://localho
   <li><b>Kubernetes manifests:</b> the four targets and the monitoring kustomization render, and all 85 resources pass strict schema validation (CRDs included).</li>
   <li><b>Real deploy on k3s</b> (k3s v1.33 in Docker, target <code>local</code>, through <code>scripts/deploy.sh</code>): every Deployment rolled out, both smoke tests passed, and an analysis uploaded through the Traefik Ingress ran YOLO on <code>worker-ml</code> (4.5 s) and the report on <code>worker</code> (0.6 s), done with annotated image and PDF.</li>
   <li><b>Bug found by that deploy and fixed:</b> Django rejected the public host behind the Ingress (HTTP 400), which would have taken the site down on any new domain. The allowed host now comes from the target's Ingress.</li>
+  <li><b>Drone fleet:</b> 4 and 6 simulated drones surveyed a 17.5 ha field in parallel through the API (797 photos for 795 planned; 820 for 793); 3 drones did the same on k3s (798 for 796). ArduPilot's pre-arm checks refused to arm drones with low batteries, and the page showed the reason.</li>
   <li><b>CI:</b> the workflow passes actionlint; all scripts pass shellcheck. It has not run on GitHub yet (nothing pushed).</li>
 </ul>
 </div>
@@ -480,6 +503,8 @@ docker compose --profile monitoring up -d            # Grafana at http://localho
   <tr><td>Migrations in the API init container</td><td>If the API scales out during a deploy, several pods try to migrate at the same time.</td><td>A migration Job run once per deploy by CI.</td></tr>
   <tr><td>Laptop and cloud not yet synchronised</td><td>Each one works on its own database.</td><td>Change log behind the repositories' write hook; push/pull sync endpoints; laptop sync worker.</td></tr>
   <tr><td>Placeholder verdict when YOLO is missing</td><td>Without the model, a random verdict is shown, marked only as "dummy".</td><td>Fail the analysis instead, now that YOLO lives in a dedicated worker.</td></tr>
+  <tr><td>One fleet process for all drones</td><td>Fine for dozens of vehicles; a crash interrupts telemetry for all (missions continue on board).</td><td>Shard vehicles across fleet replicas by id.</td></tr>
+  <tr><td>Drones shared by all operators</td><td>Any agronomist can command any drone.</td><td>Assign fleets to organisations with the organisation model.</td></tr>
   <tr><td>WebODM outside the cluster</td><td>Its capacity and health are managed separately.</td><td>Monitor its host with node-exporter; later, a dedicated processing node.</td></tr>
 </table>
 </div>

@@ -45,7 +45,7 @@ trap 'rm -rf "${TMP:?}"' EXIT
   echo "kind: Kustomization"
   echo "resources: [ ../$TARGET ]"
   echo "images:"
-  for img in aircrop-backend aircrop-ml aircrop-frontend; do
+  for img in aircrop-backend aircrop-ml aircrop-frontend aircrop-fleet; do
     line="- { name: $TARGET_REGISTRY/$img, newName: $REGISTRY/$img"
     [ -n "$TAG" ] && line="$line, newTag: \"$TAG\""
     echo "$line }"

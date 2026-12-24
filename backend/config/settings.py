@@ -210,6 +210,10 @@ GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 # get retired for new API keys. Override per-env with GEMINI_MODEL.
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-flash-latest')
 
+# Drones (fleet service, see api/fleet_bus.py): Redis shared with the fleet.
+# Empty = the Fleet page shows "not enabled".
+FLEET_REDIS_URL = os.environ.get('FLEET_REDIS_URL', '')
+
 # Background jobs (config/celery.py). Set CELERY_BROKER_URL (Redis) to run
 # YOLO and report generation on the worker containers; leave it empty to
 # run them on a thread inside the API process (dev, laptop without Redis).

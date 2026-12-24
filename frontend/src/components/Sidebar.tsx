@@ -13,10 +13,12 @@ interface NavItem {
 const NAV: Record<Role, NavItem[]> = {
   super_admin: [
     { to: '/agronomists', label: 'Agronomists', icon: '👥' },
+    { to: '/fleet', label: 'Fleet', icon: '🛩' },
     { to: '/reports', label: 'All Reports', icon: '📄' },
   ],
   agronomist: [
     { to: '/projects', label: 'Projects', icon: '🗂' },
+    { to: '/fleet', label: 'Fleet', icon: '🛩' },
     { to: '/reports', label: 'Reports', icon: '📄' },
   ],
   farmer: [{ to: '/reports', label: 'My Reports', icon: '📄' }],

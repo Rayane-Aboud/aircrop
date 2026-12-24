@@ -17,6 +17,7 @@ x-backend: &backend
   environment: &backend-env
     DATABASE_URL: postgres://aircrop:aircrop@postgres:5432/aircrop
     CELERY_BROKER_URL: redis://redis:6379/0
+    FLEET_REDIS_URL: redis://redis:6379/0
     DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
     SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
     # api: Prometheus scrapes http://api:8000/metrics
@@ -100,6 +101,34 @@ services:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
       retries: 10
+    restart: unless-stopped
+
+  # ------------------------------------------------------------ drones
+  # fleet: the only service that talks to drones (MAVLink). Real drones:
+  #   FLEET_VEHICLES="dz-01=serial:/dev/ttyUSB0:57600" plus a `devices:` entry
+  #   for the telemetry radio, or "dz-01=udpin:0.0.0.0:14550" for a 4G link.
+  fleet:
+    image: ghcr.io/rayane-aboud/aircrop-fleet:dev
+    build: ./fleet
+    environment:
+      FLEET_REDIS_URL: redis://redis:6379/0
+      FLEET_VEHICLES: ${FLEET_VEHICLES:-}
+    depends_on:
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  # Simulated airfield: ArduPilot SITL drones, spawned from the Fleet page.
+  #   docker compose --profile simulation up -d            (8 drones per container)
+  #   docker compose --profile simulation up -d --scale sim=3
+  sim:
+    image: ghcr.io/rayane-aboud/aircrop-fleet:dev
+    profiles: [simulation]
+    command: ["python", "-m", "aircrop_fleet.sim"]
+    environment:
+      FLEET_REDIS_URL: redis://redis:6379/0
+      SIM_CAPACITY: ${SIM_CAPACITY:-8}
+    depends_on:
+      redis: { condition: service_healthy }
     restart: unless-stopped
 
   # ------------------------------------------------------------ monitoring

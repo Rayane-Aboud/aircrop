@@ -17,7 +17,7 @@ from django.utils import timezone
 from core.repository import Repository
 
 from . import geo
-from .models import AnalysisImage, ImageAnalysis, Land, OrthomosaicTask
+from .models import AnalysisImage, FlightMission, ImageAnalysis, Land, OrthomosaicTask
 
 
 class LandRepository(Repository):
@@ -162,6 +162,20 @@ class OrthomosaicRepository(Repository):
         return task
 
 
+class FlightMissionRepository(Repository):
+    model = FlightMission
+
+    def for_user(self, user, land_id=None):
+        qs = self.all().filter(land__in=lands.for_user(user)).select_related('land')
+        if land_id:
+            qs = qs.filter(land_id=land_id)
+        return qs
+
+    def get_for_user(self, user, mission_id):
+        return self.first(self.for_user(user), id=mission_id)
+
+
 lands = LandRepository()
 analyses = AnalysisRepository()
 orthomosaics = OrthomosaicRepository()
+flight_missions = FlightMissionRepository()

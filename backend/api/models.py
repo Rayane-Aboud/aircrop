@@ -221,3 +221,30 @@ class OrthomosaicTask(models.Model):
         return self.status in (
             self.Status.COMPLETED, self.Status.FAILED, self.Status.CANCELED,
         )
+
+
+class FlightMission(models.Model):
+    """
+    A survey flight over one land, possibly split between several drones.
+
+    The plan (flight lines per drone) is stored as sent; live progress comes
+    from the fleet service (telemetry in Redis), not from this table.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    land = models.ForeignKey(Land, on_delete=models.CASCADE, related_name='flight_missions')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+'
+    )
+    vehicles = models.JSONField(default=list)   # vehicle ids, in route order
+    params = models.JSONField(default=dict)
+    stats = models.JSONField(default=dict)
+    routes = models.JSONField(default=list)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'Flight over {self.land_id} ({len(self.vehicles)} drones)'

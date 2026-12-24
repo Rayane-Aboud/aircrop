@@ -8,10 +8,12 @@ resources:
 components:
 - ../../providers/k3s
 - ../../environments/staging
+- ../../components/simulation
 images:
 - { name: aircrop-backend, newName: localhost/aircrop-backend, newTag: staging }
 - { name: aircrop-ml, newName: localhost/aircrop-ml, newTag: staging }
 - { name: aircrop-frontend, newName: localhost/aircrop-frontend, newTag: staging }
+- { name: aircrop-fleet, newName: localhost/aircrop-fleet, newTag: staging }
 patches:
 - target: { kind: Ingress, name: aircrop }
   patch: |-

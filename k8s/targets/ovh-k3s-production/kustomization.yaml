@@ -12,6 +12,7 @@ images:
 - { name: aircrop-backend, newName: ghcr.io/rayane-aboud/aircrop-backend, newTag: production }
 - { name: aircrop-ml, newName: ghcr.io/rayane-aboud/aircrop-ml, newTag: production }
 - { name: aircrop-frontend, newName: ghcr.io/rayane-aboud/aircrop-frontend, newTag: production }
+- { name: aircrop-fleet, newName: ghcr.io/rayane-aboud/aircrop-fleet, newTag: production }
 patches:
 - target: { kind: Ingress, name: aircrop }
   patch: |-

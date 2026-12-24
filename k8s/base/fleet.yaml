@@ -1,0 +1,46 @@
+# Fleet service: the only component that talks to drones (MAVLink). Commands
+# and telemetry go through Redis; see fleet/aircrop_fleet/protocol.py.
+#
+# Real drones: set FLEET_VEHICLES (id=url,...). Over 4G/IP a drone's
+# companion computer connects to this pod (e.g. udpin:0.0.0.0:14550 behind a
+# Service); with a telemetry radio the fleet runs on the field laptop where
+# the radio is plugged in (docker-compose.yml), not in the cloud.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleet
+  labels: { app: fleet }
+spec:
+  replicas: 1   # one owner per vehicle link; shard by vehicle before scaling
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: fleet }
+  template:
+    metadata:
+      labels: { app: fleet }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 1000 }
+      containers:
+      - name: fleet
+        image: aircrop-fleet
+        env:
+        - { name: FLEET_REDIS_URL, value: redis://redis-service:6379/0 }
+        - { name: FLEET_VEHICLES, value: "" }
+        ports:
+        - { name: metrics, containerPort: 9108 }
+        livenessProbe:
+          httpGet: { path: /metrics, port: metrics }
+          periodSeconds: 30
+        resources:
+          requests: { cpu: 50m, memory: 96Mi }
+          limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleet-service
+  labels: { app: fleet }
+spec:
+  selector: { app: fleet }
+  ports:
+  - { name: metrics, port: 9108, targetPort: metrics }

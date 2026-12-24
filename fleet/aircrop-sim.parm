@@ -1,0 +1,11 @@
+# Aircrop additions to ArduPilot's SITL defaults (copter.parm).
+# A camera on a servo output, so distance triggering (DO_SET_CAM_TRIGG_DIST)
+# fires and each trigger is reported as CAMERA_FEEDBACK (photo position).
+CAM1_TYPE 1
+SERVO9_FUNCTION 10
+# Return and land at a sensible survey speed.
+RTL_ALT 3000
+WPNAV_SPEED 800
+# A survey-class battery (~20 min of flight) instead of SITL's small default.
+BATT_CAPACITY 10000
+SIM_BATT_CAP_AH 10

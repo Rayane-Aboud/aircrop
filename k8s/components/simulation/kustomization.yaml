@@ -1,0 +1,11 @@
+# Simulated airfield: ArduPilot SITL drones for the Fleet page. Add this
+# component to a target to get simulated drones there; scale with
+#   kubectl -n <ns> scale deploy/sim --replicas=3     (8 drones per pod)
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+- sim.yaml
+# Labels from base/ do not reach component resources: set it here too.
+labels:
+- pairs: { app.kubernetes.io/part-of: aircrop }
+  includeSelectors: false

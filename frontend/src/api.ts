@@ -523,3 +523,139 @@ export async function downloadReportPdf(url: string, filename: string): Promise<
   a.remove()
   URL.revokeObjectURL(objectUrl)
 }
+
+// ---------------------------------------------------------------------------
+// Fleet (drones: real or simulated, same API)
+// ---------------------------------------------------------------------------
+export type VehiclePhase =
+  | 'offline'
+  | 'initialising'
+  | 'ready'
+  | 'blocked'
+  | 'taking off'
+  | 'surveying'
+  | 'flying'
+  | 'returning'
+  | 'landing'
+  | 'error'
+
+export interface Vehicle {
+  id: string
+  label: string
+  kind: 'sim' | 'real'
+  phase: VehiclePhase
+  connected: boolean
+  ready?: boolean
+  armed?: boolean
+  mode?: string
+  lat?: number | null
+  lon?: number | null
+  alt_m?: number | null
+  heading_deg?: number | null
+  groundspeed_ms?: number | null
+  battery_pct?: number | null
+  satellites?: number
+  mission_id?: string | null
+  mission_seq?: number
+  mission_count?: number
+  photos?: number
+  pending_mission?: boolean
+  error?: string
+  last_text?: string
+  prearm_reason?: string
+  trail: [number, number][]
+  photo_points: [number, number][]
+}
+
+export interface SimPod {
+  name: string
+  capacity: number
+  used: number
+}
+
+export interface FleetState {
+  enabled: boolean
+  vehicles: Vehicle[]
+  sim_pods: SimPod[]
+}
+
+export interface SurveyInput {
+  land: string
+  altitude_m: number
+  side_overlap: number
+  front_overlap: number
+  speed_ms: number
+}
+
+export interface SurveyRoute {
+  waypoints: [number, number][]
+  length_m: number
+  lines: number
+  photos: number
+  duration_s: number
+  exceeds_endurance: boolean
+}
+
+export interface SurveyStats {
+  area_ha: number
+  line_spacing_m: number
+  trigger_distance_m: number
+  gsd_cm: number
+  lines: number
+  drones: number
+  photos: number
+  total_length_m: number
+  duration_s: number
+  endurance_s: number
+  min_drones: number | null
+}
+
+export interface SurveyPlan {
+  stats: SurveyStats
+  routes: SurveyRoute[]
+}
+
+export interface FlightMission extends SurveyPlan {
+  id: string
+  land: string
+  land_name: string
+  vehicles: string[]
+  created_at: string
+}
+
+async function postJson<T>(path: string, body: unknown, msg: string): Promise<T> {
+  const res = await authFetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return jsonOrThrow<T>(res, msg)
+}
+
+export async function getFleet(): Promise<FleetState> {
+  return jsonOrThrow<FleetState>(await authFetch('/fleet/'), 'Failed to load the fleet')
+}
+
+export function planSurvey(input: SurveyInput & { drones: number }): Promise<SurveyPlan> {
+  return postJson('/fleet/plan/', input, 'Planning failed')
+}
+
+export function launchSurvey(input: SurveyInput & { vehicles: string[] }): Promise<FlightMission> {
+  return postJson('/fleet/missions/', input, 'Launch failed')
+}
+
+export async function listFlightMissions(landId: string): Promise<FlightMission[]> {
+  return jsonOrThrow(await authFetch(`/fleet/missions/?land=${landId}`), 'Failed to load flights')
+}
+
+export function commandVehicle(id: string, type: 'rtl' | 'land'): Promise<unknown> {
+  return postJson(`/fleet/vehicles/${encodeURIComponent(id)}/command/`, { type }, 'Command failed')
+}
+
+export function spawnSimulated(land: string, count: number, speedup: number): Promise<unknown> {
+  return postJson('/fleet/sim/spawn/', { land, count, speedup }, 'Could not start simulated drones')
+}
+
+export function clearSimulated(): Promise<unknown> {
+  return postJson('/fleet/sim/clear/', {}, 'Could not clear the simulation')
+}
