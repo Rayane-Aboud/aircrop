@@ -16,7 +16,9 @@ from rest_framework.response import Response
 from accounts.permissions import IsAgronomistOrSuperAdmin
 
 from . import exif, orthomosaic, pipeline, weather, webodm
-from .models import AnalysisImage, ImageAnalysis, Land, OrthomosaicTask
+from .models import ImageAnalysis, OrthomosaicTask
+from .repositories import analyses, lands
+from .repositories import orthomosaics as orthomosaic_runs  # `orthomosaics` is a view below
 from .serializers import LandSerializer, ReportListSerializer
 
 logger = logging.getLogger(__name__)
@@ -25,28 +27,8 @@ SAMPLE_IMAGES_DIR = Path(__file__).resolve().parent / 'sample_images'
 SAMPLE_IMAGE_SUFFIXES = {'.jpg', '.jpeg', '.png'}
 
 
-# --------------------------------------------------------------------------
-# Scoping helpers — every queryset is filtered by the caller's role.
-# --------------------------------------------------------------------------
-def scoped_lands(user):
-    if user.is_super_admin:
-        return Land.objects.all()
-    if user.is_agronomist:
-        return Land.objects.filter(agronomist=user)
-    return Land.objects.filter(farmer=user)  # farmer
-
-
-def scoped_orthomosaics(user):
-    return OrthomosaicTask.objects.filter(land__in=scoped_lands(user))
-
-
-def scoped_analyses(user):
-    qs = ImageAnalysis.objects.all()
-    if user.is_super_admin:
-        return qs
-    if user.is_agronomist:
-        return qs.filter(land__agronomist=user)
-    return qs.filter(land__farmer=user)  # farmer
+# Data access goes through api/repositories.py, which also applies the role
+# scoping: every list and lookup below only sees what the caller may see.
 
 
 class LandViewSet(viewsets.ModelViewSet):
@@ -59,11 +41,9 @@ class LandViewSet(viewsets.ModelViewSet):
         return [IsAgronomistOrSuperAdmin()]
 
     def get_queryset(self):
-        qs = scoped_lands(self.request.user)
-        farmer_id = self.request.query_params.get('farmer')
-        if farmer_id:
-            qs = qs.filter(farmer_id=farmer_id)
-        return qs
+        return lands.for_user(
+            self.request.user, farmer_id=self.request.query_params.get('farmer')
+        )
 
     def perform_create(self, serializer):
         actor = self.request.user
@@ -71,13 +51,19 @@ class LandViewSet(viewsets.ModelViewSet):
         if actor.is_agronomist:
             if farmer is None or farmer.managed_by_id != actor.id:
                 raise PermissionDenied('You can only add lands for your own farmers.')
-            serializer.save(agronomist=actor)
+            agronomist = actor
         elif actor.is_super_admin:
             # Super admin sets the managing agronomist from the farmer's owner.
             agronomist = getattr(farmer, 'managed_by', None) or actor
-            serializer.save(agronomist=agronomist)
         else:
             raise PermissionDenied('Not allowed.')
+        serializer.instance = lands.create(**serializer.validated_data, agronomist=agronomist)
+
+    def perform_update(self, serializer):
+        serializer.instance = lands.update(serializer.instance, **serializer.validated_data)
+
+    def perform_destroy(self, instance):
+        lands.delete(instance)
 
 
 class ReportViewSet(viewsets.ReadOnlyModelViewSet):
@@ -86,11 +72,9 @@ class ReportViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = ReportListSerializer
 
     def get_queryset(self):
-        qs = scoped_analyses(self.request.user)
-        land_id = self.request.query_params.get('land')
-        if land_id:
-            qs = qs.filter(land_id=land_id)
-        return qs
+        return analyses.for_user(
+            self.request.user, land_id=self.request.query_params.get('land')
+        )
 
 
 # --------------------------------------------------------------------------
@@ -125,7 +109,7 @@ def _analysis_payload(analysis):
             'crop_health': ai.crop_health,
             'detections': ai.detections or [],
         }
-        for ai in analysis.images.all()
+        for ai in analyses.images(analysis)
     ]
     data = {
         'id': str(analysis.id),
@@ -176,25 +160,12 @@ def analyze_image(request):
             {'error': 'A land id is required (field "land").'},
             status=status.HTTP_400_BAD_REQUEST,
         )
-    try:
-        land = scoped_lands(request.user).get(id=land_id)
-    except Land.DoesNotExist:
+    land = lands.get_for_user(request.user, land_id)
+    if land is None:
         return Response({'error': 'Land not found.'}, status=status.HTTP_404_NOT_FOUND)
 
-    # The survey. Its `image` field holds the primary (first) shot for
-    # thumbnails; every shot also becomes an AnalysisImage row for per-image
-    # analysis and aggregation.
-    analysis = ImageAnalysis.objects.create(
-        image=files[0], land=land, created_by=request.user
-    )
-    for idx, f in enumerate(files):
-        ai = AnalysisImage(analysis=analysis, order=idx)
-        if idx == 0:
-            # Reuse the file already stored on the survey (no re-upload).
-            ai.image.name = analysis.image.name
-        else:
-            ai.image = f
-        ai.save()
+    # The survey, plus one AnalysisImage row per shot for per-image analysis.
+    analysis = analyses.create_survey(land, request.user, files)
 
     # Date & location: EXIF first, then manual overrides, then the land's own
     # coordinates as a final fallback so weather still resolves.
@@ -207,21 +178,21 @@ def analyze_image(request):
     manual_lat = _parse_float(request.data.get('latitude'))
     manual_lon = _parse_float(request.data.get('longitude'))
 
-    analysis.captured_at = captured_at
-    analysis.latitude = (
-        manual_lat if manual_lat is not None else meta.get('latitude') or land.latitude
+    analyses.update(
+        analysis,
+        captured_at=captured_at,
+        latitude=(
+            manual_lat if manual_lat is not None else meta.get('latitude') or land.latitude
+        ),
+        longitude=(
+            manual_lon if manual_lon is not None else meta.get('longitude') or land.longitude
+        ),
+        location_name=(
+            (request.data.get('location_name') or '').strip()
+            or land.location_name
+            or None
+        ),
     )
-    analysis.longitude = (
-        manual_lon if manual_lon is not None else meta.get('longitude') or land.longitude
-    )
-    analysis.location_name = (
-        (request.data.get('location_name') or '').strip()
-        or land.location_name
-        or None
-    )
-    analysis.save(update_fields=[
-        'captured_at', 'latitude', 'longitude', 'location_name', 'updated_at',
-    ])
 
     thread = threading.Thread(
         target=pipeline.process_analysis, args=(analysis.id,), daemon=True
@@ -234,9 +205,8 @@ def analyze_image(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def analysis_status(request, analysis_id):
-    try:
-        analysis = scoped_analyses(request.user).get(id=analysis_id)
-    except ImageAnalysis.DoesNotExist:
+    analysis = analyses.get_for_user(request.user, analysis_id)
+    if analysis is None:
         return Response({'error': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
     return Response(_analysis_payload(analysis))
 
@@ -245,9 +215,8 @@ def analysis_status(request, analysis_id):
 @permission_classes([IsAuthenticated])
 def analysis_report_pdf(request, analysis_id):
     """Stream the generated PDF report for download (role-scoped)."""
-    try:
-        analysis = scoped_analyses(request.user).get(id=analysis_id)
-    except ImageAnalysis.DoesNotExist:
+    analysis = analyses.get_for_user(request.user, analysis_id)
+    if analysis is None:
         return Response({'error': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
 
     if not analysis.report_pdf:
@@ -280,9 +249,8 @@ def weather_now(request):
     land_id = request.query_params.get('land')
 
     if land_id:
-        try:
-            land = scoped_lands(request.user).get(id=land_id)
-        except Land.DoesNotExist:
+        land = lands.get_for_user(request.user, land_id)
+        if land is None:
             return Response({'error': 'Land not found.'}, status=status.HTTP_404_NOT_FOUND)
 
         lat, lon = land.latitude, land.longitude
@@ -293,10 +261,9 @@ def weather_now(request):
             geo = weather.geocode(land.location_name)
             if geo:
                 lat, lon = geo['latitude'], geo['longitude']
-                land.latitude, land.longitude = lat, lon
-                if not land.location_name:
-                    land.location_name = geo['location_name']
-                land.save(update_fields=['latitude', 'longitude', 'location_name', 'updated_at'])
+                lands.set_location(
+                    land, lat, lon, land.location_name or geo['location_name']
+                )
                 location_name = land.location_name
 
     if lat is None or lon is None:
@@ -330,20 +297,14 @@ def _webodm_error(exc):
 
 
 def _get_orthomosaic(request, task_id):
-    try:
-        return scoped_orthomosaics(request.user).select_related('land').get(id=task_id)
-    except OrthomosaicTask.DoesNotExist:
-        return None
+    return orthomosaic_runs.get_for_user(request.user, task_id)
 
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def orthomosaics(request):
     if request.method == 'GET':
-        qs = scoped_orthomosaics(request.user)
-        land_id = request.query_params.get('land')
-        if land_id:
-            qs = qs.filter(land_id=land_id)
+        qs = orthomosaic_runs.for_user(request.user, land_id=request.query_params.get('land'))
         tasks = [orthomosaic.sync(t) for t in qs[:50]]
         return Response({
             'configured': webodm.is_configured(),
@@ -358,10 +319,8 @@ def orthomosaics(request):
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
 
-    land_id = request.data.get('land')
-    try:
-        land = scoped_lands(request.user).get(id=land_id)
-    except (Land.DoesNotExist, ValueError, TypeError):
+    land = lands.get_for_user(request.user, request.data.get('land'))
+    if land is None:
         return Response({'error': 'Land not found.'}, status=status.HTTP_404_NOT_FOUND)
 
     preset = request.data.get('preset') or OrthomosaicTask.Preset.FAST
@@ -438,9 +397,7 @@ def orthomosaic_commit(request, task_id):
 def _signed_orthomosaic(request, task_id):
     if not orthomosaic.check_access_token(task_id, request.GET.get('sig')):
         return None
-    return OrthomosaicTask.objects.filter(
-        id=task_id, status=OrthomosaicTask.Status.COMPLETED
-    ).first()
+    return orthomosaic_runs.get_completed(task_id)
 
 
 @require_GET

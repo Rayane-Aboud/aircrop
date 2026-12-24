@@ -97,9 +97,36 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-# Use Postgres when POSTGRES_DB is provided (production); otherwise fall back to
-# SQLite so local dev works with no setup.
-if os.environ.get('POSTGRES_DB'):
+# Where the data lives is configuration only: the code reaches the database
+# through repositories (core/repository.py) and never assumes a location.
+#
+#   DATABASE_URL=postgres://user:pass@host:5432/aircrop   cloud, or a laptop's local Postgres
+#   DATABASE_URL=sqlite:////var/lib/aircrop/aircrop.db    a laptop without Postgres
+#
+# Without DATABASE_URL, the older POSTGRES_* variables are used (the current
+# k8s secret sets them), and with neither, a local SQLite file for development.
+def _database_from_url(url):
+    from urllib.parse import unquote, urlparse
+
+    parsed = urlparse(url)
+    if parsed.scheme == 'sqlite':
+        # sqlite:////abs/path.db -> /abs/path.db ; sqlite:///rel.db -> rel.db
+        return {'ENGINE': 'django.db.backends.sqlite3', 'NAME': parsed.path[1:] or ':memory:'}
+    if parsed.scheme in ('postgres', 'postgresql'):
+        return {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': parsed.path.lstrip('/'),
+            'USER': unquote(parsed.username or ''),
+            'PASSWORD': unquote(parsed.password or ''),
+            'HOST': parsed.hostname or '',
+            'PORT': str(parsed.port or 5432),
+        }
+    raise ValueError(f'Unsupported DATABASE_URL scheme: {parsed.scheme!r}')
+
+
+if os.environ.get('DATABASE_URL'):
+    DATABASES = {'default': _database_from_url(os.environ['DATABASE_URL'])}
+elif os.environ.get('POSTGRES_DB'):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',

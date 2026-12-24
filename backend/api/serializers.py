@@ -1,4 +1,3 @@
-from django.utils import timezone
 from rest_framework import serializers
 
 from . import geo
@@ -31,29 +30,8 @@ class LandSerializer(serializers.ModelSerializer):
             )
         return value
 
-    def _derive_from_boundary(self, data):
-        """When a boundary is set/changed, auto-fill area + centroid + stamp."""
-        if 'boundary' not in data:
-            return
-        boundary = data.get('boundary')
-        if boundary:
-            area = geo.polygon_area_hectares(boundary)
-            if area is not None:
-                data['area_hectares'] = area
-            centroid = geo.polygon_centroid(boundary)
-            if centroid:
-                data['latitude'], data['longitude'] = centroid
-            data['boundary_updated_at'] = timezone.now()
-        else:
-            data['boundary_updated_at'] = None
-
-    def create(self, validated_data):
-        self._derive_from_boundary(validated_data)
-        return super().create(validated_data)
-
-    def update(self, instance, validated_data):
-        self._derive_from_boundary(validated_data)
-        return super().update(instance, validated_data)
+    # Writes go through api.repositories.lands (see LandViewSet), which also
+    # derives area, centroid and boundary_updated_at from the boundary.
 
 
 class ReportListSerializer(serializers.ModelSerializer):

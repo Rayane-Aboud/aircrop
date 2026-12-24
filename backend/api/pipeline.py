@@ -17,6 +17,7 @@ from django.core.files.base import ContentFile
 
 from . import llm, ml, report_pdf, weather
 from .models import ImageAnalysis
+from .repositories import analyses
 
 logger = logging.getLogger(__name__)
 
@@ -30,13 +31,14 @@ def process_analysis(analysis_id):
     ``summarize_health`` flags the survey as stressed if *any* image is.
     """
     try:
-        analysis = ImageAnalysis.objects.get(id=analysis_id)
-        analysis.status = ImageAnalysis.Status.PROCESSING
-        analysis.save(update_fields=['status', 'updated_at'])
+        analysis = analyses.get(analysis_id)
+        if analysis is None:
+            return
+        analyses.mark_processing(analysis)
 
-        update_fields = ['report', 'crop_health', 'status', 'updated_at']
+        update_fields = ['report', 'crop_health', 'status']
 
-        images = list(analysis.images.all())
+        images = analyses.images(analysis)
         all_detections = []
         used_dummy = False
 
@@ -73,11 +75,9 @@ def process_analysis(analysis_id):
         _attach_pdf(analysis, crop_health, update_fields)
 
         analysis.status = ImageAnalysis.Status.DONE
-        analysis.save(update_fields=update_fields)
+        analyses.save(analysis, fields=update_fields)
     except Exception as exc:  # noqa: BLE001 - always record failure on the row
-        ImageAnalysis.objects.filter(id=analysis_id).update(
-            status=ImageAnalysis.Status.FAILED, error=str(exc)
-        )
+        analyses.mark_failed(analysis_id, str(exc))
 
 
 def _analyze_image_row(ai):
@@ -100,7 +100,7 @@ def _analyze_image_row(ai):
     detections = report.get('detections') or []
     ai.detections = detections
     ai.crop_health = crop_health
-    ai.save()
+    analyses.save_image(ai, fields=['annotated_image', 'detections', 'crop_health'])
     return detections, used_dummy
 
 
@@ -181,7 +181,7 @@ def _attach_pdf(analysis, crop_health, update_fields):
         )
         # Per-image breakdown for the PDF (empty for legacy single-image rows).
         images_meta = []
-        for ai in analysis.images.all():
+        for ai in analyses.images(analysis):
             images_meta.append({
                 'annotated_image_path': ai.annotated_image.path if ai.annotated_image else None,
                 'image_path': ai.image.path if ai.image else None,

@@ -36,15 +36,8 @@ class UserCreateSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('id',)
 
-    def create(self, validated_data):
-        password = validated_data.pop('password')
-        managed_by = validated_data.pop('managed_by', None)
-        user = User(**validated_data)
-        user.set_password(password)
-        if managed_by is not None:
-            user.managed_by = managed_by
-        user.save()
-        return user
+    # Users are created through accounts.repositories.users (see UserViewSet),
+    # which hashes the password.
 
 
 class RoleTokenObtainPairSerializer(TokenObtainPairSerializer):

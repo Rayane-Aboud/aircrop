@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from . import webodm
 from .models import OrthomosaicTask
+from .repositories import lands, orthomosaics
 
 logger = logging.getLogger(__name__)
 
@@ -42,10 +43,10 @@ _WEBODM_STATUS = {
 # --------------------------------------------------------------------------
 def _ensure_project(land):
     if land.webodm_project_id is None:
-        land.webodm_project_id = webodm.create_project(
+        project_id = webodm.create_project(
             f'Aircrop · {land.name}', description=f'Aircrop land {land.id}'
         )
-        land.save(update_fields=['webodm_project_id', 'updated_at'])
+        lands.set_webodm_project(land, project_id)
     return land.webodm_project_id
 
 
@@ -60,7 +61,7 @@ def start_task(land, user, name, preset):
         project_id = _ensure_project(land)
         task_id = webodm.create_partial_task(project_id, name, preset)
 
-    return OrthomosaicTask.objects.create(
+    return orthomosaics.create(
         land=land,
         created_by=user,
         name=name,
@@ -72,15 +73,12 @@ def start_task(land, user, name, preset):
 
 def add_images(task, files):
     webodm.upload_images(task.webodm_project_id, task.webodm_task_id, files)
-    # F() would race-proof this, but batches are sent sequentially by one client.
-    task.image_count += len(files)
-    task.save(update_fields=['image_count', 'updated_at'])
+    orthomosaics.add_images(task, len(files))
 
 
 def commit(task):
     webodm.commit_task(task.webodm_project_id, task.webodm_task_id)
-    task.status = OrthomosaicTask.Status.QUEUED
-    task.save(update_fields=['status', 'updated_at'])
+    orthomosaics.update(task, status=OrthomosaicTask.Status.QUEUED)
 
 
 def sync(task, force=False):
@@ -110,7 +108,7 @@ def sync(task, force=False):
         task.progress = 100
         _attach_tilejson(task)
     task.synced_at = timezone.now()
-    task.save()
+    orthomosaics.save(task)
     return task
 
 
