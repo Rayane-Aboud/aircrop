@@ -30,6 +30,7 @@ x-backend: &backend
 
 services:
   frontend:
+    image: ghcr.io/rayane-aboud/aircrop-frontend:dev
     build: ./frontend
     ports: ["8080:80"]
     depends_on: [api]

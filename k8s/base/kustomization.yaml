@@ -1,7 +1,10 @@
-# Aircrop on k3s: every service except monitoring (k8s/monitoring/) and
-# WebODM (its own stack). Deploy through an overlay:
-#   kubectl apply -k k8s/overlays/staging
-#   kubectl apply -k k8s/overlays/production
+# Aircrop, provider-neutral: every service except monitoring
+# (k8s/monitoring/) and WebODM (its own stack). Nothing here names a cloud,
+# a registry or a domain. A deployment target (k8s/targets/<name>/) adds:
+#   - a provider component  (k8s/providers/): ingress controller, storage
+#   - an environment component (k8s/environments/): sizing, scaling
+#   - namespace, registry, image tag and host
+# Deploy with: scripts/deploy.sh <target> [image-tag]
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 labels:
@@ -14,3 +17,4 @@ resources:
 - workers.yaml
 - frontend.yaml
 - flower.yaml
+- ingress.yaml

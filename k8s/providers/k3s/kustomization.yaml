@@ -1,0 +1,13 @@
+# k3s (single VPS or small cluster): Traefik ingress, local-path storage.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+- target: { kind: Ingress, name: aircrop }
+  patch: |-
+    - op: add
+      path: /spec/ingressClassName
+      value: traefik
+    - op: add
+      path: /metadata/annotations
+      value:
+        traefik.ingress.kubernetes.io/router.entrypoints: web

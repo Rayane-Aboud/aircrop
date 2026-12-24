@@ -17,7 +17,7 @@ spec:
       initContainers:
       # Schema migrations before the new version takes traffic.
       - name: migrate
-        image: ghcr.io/rayane-aboud/aircrop-backend
+        image: aircrop-backend
         command: ["python", "manage.py", "migrate", "--noinput"]
         envFrom: &env
         - configMapRef: { name: backend-config }
@@ -25,7 +25,7 @@ spec:
         - secretRef: { name: aircrop-secrets, optional: true }
       containers:
       - name: api
-        image: ghcr.io/rayane-aboud/aircrop-backend
+        image: aircrop-backend
         ports:
         - { name: http, containerPort: 8000 }
         envFrom: *env
@@ -34,7 +34,11 @@ spec:
         # a host (config/settings.py). backend-service: nginx's proxy target.
         - name: POD_IP
           valueFrom: { fieldRef: { fieldPath: status.podIP } }
-        - { name: ALLOWED_HOSTS, value: "backend-service" }
+        # PUBLIC_HOST is copied from the Ingress host by each target
+        # (replacements in k8s/targets/*/kustomization.yaml).
+        - name: PUBLIC_HOST
+          valueFrom: { configMapKeyRef: { name: backend-config, key: PUBLIC_HOST } }
+        - { name: ALLOWED_HOSTS, value: "backend-service,$(PUBLIC_HOST)" }
         readinessProbe:
           httpGet: { path: /api/readyz, port: http }
           periodSeconds: 10

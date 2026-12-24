@@ -1,0 +1,23 @@
+# Managed Kubernetes with ingress-nginx (OVH MKS, Scaleway Kapsule,
+# Hetzner, GKE, EKS, AKS...). Storage uses the cluster's default class.
+#
+# Block storage there is ReadWriteOnce and nodes are several, so the pods
+# sharing the media volume are kept on one node (media-colocated) until media
+# moves to object storage.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+components:
+- ../../components/media-colocated
+patches:
+- target: { kind: Ingress, name: aircrop }
+  patch: |-
+    - op: add
+      path: /spec/ingressClassName
+      value: nginx
+    - op: add
+      path: /metadata/annotations
+      value:
+        # Uploads: 100 MB batches for orthomosaics, streamed downloads.
+        nginx.ingress.kubernetes.io/proxy-body-size: 100m
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+        nginx.ingress.kubernetes.io/proxy-send-timeout: "600"

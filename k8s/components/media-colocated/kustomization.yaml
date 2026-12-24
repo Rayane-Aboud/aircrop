@@ -1,0 +1,19 @@
+# Keeps api, worker and worker-ml on the same node, because they share the
+# ReadWriteOnce media volume. Needed on multi-node clusters with block
+# storage; drop it once media lives in object storage (S3-compatible).
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+- target: { kind: Deployment, name: "api|worker|worker-ml" }
+  patch: |-
+    - op: add
+      path: /spec/template/metadata/labels/aircrop.io~1media
+      value: shared
+    - op: add
+      path: /spec/template/spec/affinity
+      value:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels: { aircrop.io/media: shared }

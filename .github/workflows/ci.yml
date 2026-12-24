@@ -1,0 +1,162 @@
+# CI/CD for Aircrop. Provider-neutral: nothing here names a cloud.
+#
+#   every push / PR   backend tests (SQLite and Postgres), frontend lint+build,
+#                     k8s render + schema check, shellcheck
+#   push to dev       + build and push images tagged sha-<commit> and "dev"
+#   push to staging   + images, then deploy to the "staging" GitHub environment
+#   push to master    + images, then deploy to "production" (add required
+#                       reviewers on that environment to gate it)
+#
+# Configuration (Settings → Secrets and variables → Actions):
+#   vars.REGISTRY            image prefix, default ghcr.io/<owner>
+#   secrets.REGISTRY_USERNAME / REGISTRY_PASSWORD
+#                            only for a registry other than GHCR
+# Per GitHub environment (staging, production):
+#   vars.DEPLOY_TARGET       a folder in k8s/targets/, e.g. ovh-k3s-staging
+#   secrets.KUBECONFIG       kubeconfig for that cluster (a service-account
+#                            token kubeconfig works with every provider)
+name: CI
+
+on:
+  push:
+    branches: [dev, staging, master]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_DB: aircrop, POSTGRES_USER: aircrop, POSTGRES_PASSWORD: ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aircrop" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    defaults:
+      run: { working-directory: backend }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python manage.py check --settings=config.settings_test
+      - run: python manage.py makemigrations --check --dry-run --settings=config.settings_test
+      - name: Tests
+        env:
+          DATABASE_URL: ${{ matrix.db == 'postgres' && 'postgres://aircrop:ci@localhost:5432/aircrop' || '' }}
+        run: python manage.py test --settings=config.settings_test
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run: { working-directory: frontend }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  k8s:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Render and validate every target
+        run: scripts/validate-k8s.sh
+      - name: Shellcheck
+        run: shellcheck scripts/*.sh k8s/monitoring/*.sh
+
+  images:
+    if: github.event_name == 'push'
+    needs: [backend, frontend, k8s]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { name: aircrop-backend, context: backend, target: app }
+          - { name: aircrop-ml, context: backend, target: ml }
+          - { name: aircrop-frontend, context: frontend, target: "" }
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+      registry: ${{ steps.vars.outputs.registry }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: vars
+        env:
+          REGISTRY: ${{ vars.REGISTRY || format('ghcr.io/{0}', github.repository_owner) }}
+        run: |
+          # Registries want lowercase names (the owner is "Rayane-Aboud").
+          echo "registry=${REGISTRY,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - name: Free disk space for the ML image (PyTorch)
+        if: matrix.target == 'ml'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ steps.vars.outputs.registry }}
+          username: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          password: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          push: true
+          # Immutable tag for deploys; the branch tag is only a convenience.
+          tags: |
+            ${{ steps.vars.outputs.registry }}/${{ matrix.name }}:${{ steps.vars.outputs.tag }}
+            ${{ steps.vars.outputs.registry }}/${{ matrix.name }}:${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    if: github.event_name == 'push' && (github.ref_name == 'staging' || github.ref_name == 'master')
+    needs: images
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref_name == 'master' && 'production' || 'staging' }}
+    concurrency:
+      group: deploy-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/setup-kubectl@v5
+      - name: Deploy
+        env:
+          KUBECONFIG_DATA: ${{ secrets.KUBECONFIG }}
+          DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          REGISTRY: ${{ needs.images.outputs.registry }}
+        run: |
+          test -n "$KUBECONFIG_DATA" || { echo "::error::secret KUBECONFIG is not set on this environment"; exit 1; }
+          test -n "$DEPLOY_TARGET" || { echo "::error::variable DEPLOY_TARGET is not set on this environment"; exit 1; }
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          printf '%s' "$KUBECONFIG_DATA" > "$KUBECONFIG"
+          chmod 600 "$KUBECONFIG"
+          scripts/deploy.sh "$DEPLOY_TARGET" "${{ needs.images.outputs.tag }}"

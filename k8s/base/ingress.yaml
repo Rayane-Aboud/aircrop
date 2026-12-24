@@ -1,12 +1,13 @@
+# Public entry point. Provider-neutral: the ingress class comes from a
+# provider component (k8s/providers/) and the host from the target
+# (k8s/targets/<name>/).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: aircrop
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: web
 spec:
   rules:
-  - host: staging.aircrop.51.91.101.83.nip.io
+  - host: aircrop.invalid
     http:
       paths:
       - path: /

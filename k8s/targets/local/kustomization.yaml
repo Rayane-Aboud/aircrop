@@ -1,0 +1,27 @@
+# Target "local": a throwaway k3s cluster in Docker on a workstation (scripts/local-cluster.sh), to test deploys without any cloud.
+# Deploy: scripts/deploy.sh local [image-tag]
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: aircrop-local
+resources:
+- ../../base
+components:
+- ../../providers/k3s
+- ../../environments/staging
+images:
+- { name: aircrop-backend, newName: localhost/aircrop-backend, newTag: staging }
+- { name: aircrop-ml, newName: localhost/aircrop-ml, newTag: staging }
+- { name: aircrop-frontend, newName: localhost/aircrop-frontend, newTag: staging }
+patches:
+- target: { kind: Ingress, name: aircrop }
+  patch: |-
+    - op: replace
+      path: /spec/rules/0/host
+      value: aircrop.localhost
+replacements:
+# Django must accept the public host (nginx forwards it): copy it from the
+# Ingress into the backend ConfigMap, so the host is set in one place only.
+- source: { kind: Ingress, name: aircrop, fieldPath: spec.rules.0.host }
+  targets:
+  - select: { kind: ConfigMap, name: backend-config }
+    fieldPaths: [ data.PUBLIC_HOST ]

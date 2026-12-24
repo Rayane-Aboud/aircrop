@@ -13,3 +13,5 @@ dist/
 
 # Standalone YOLO prototype (superseded by backend/api ml integration)
 yoloApp/
+k8s/targets/.deploy.*/
+.local-cluster/

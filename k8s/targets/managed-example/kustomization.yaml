@@ -1,0 +1,27 @@
+# Target "managed-example": template for a managed Kubernetes cluster (OVH MKS, Scaleway, Hetzner, GKE, EKS, AKS...). Copy it, set the host and registry.
+# Deploy: scripts/deploy.sh managed-example [image-tag]
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: aircrop-staging
+resources:
+- ../../base
+components:
+- ../../providers/managed-nginx
+- ../../environments/staging
+images:
+- { name: aircrop-backend, newName: registry.example.com/aircrop/aircrop-backend, newTag: staging }
+- { name: aircrop-ml, newName: registry.example.com/aircrop/aircrop-ml, newTag: staging }
+- { name: aircrop-frontend, newName: registry.example.com/aircrop/aircrop-frontend, newTag: staging }
+patches:
+- target: { kind: Ingress, name: aircrop }
+  patch: |-
+    - op: replace
+      path: /spec/rules/0/host
+      value: aircrop.example.com
+replacements:
+# Django must accept the public host (nginx forwards it): copy it from the
+# Ingress into the backend ConfigMap, so the host is set in one place only.
+- source: { kind: Ingress, name: aircrop, fieldPath: spec.rules.0.host }
+  targets:
+  - select: { kind: ConfigMap, name: backend-config }
+    fieldPaths: [ data.PUBLIC_HOST ]

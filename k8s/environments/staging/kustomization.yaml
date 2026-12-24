@@ -1,0 +1,11 @@
+# Staging: same services as production, never scaled out.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+labels:
+- pairs: { aircrop.io/environment: staging }
+patches:
+- target: { kind: HorizontalPodAutoscaler }
+  patch: |-
+    - op: replace
+      path: /spec/maxReplicas
+      value: 1

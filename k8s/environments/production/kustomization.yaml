@@ -1,0 +1,6 @@
+# Production: the base sizing and autoscaling (api and worker-ml 1-3 pods).
+# Production-only settings go here.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+labels:
+- pairs: { aircrop.io/environment: production }

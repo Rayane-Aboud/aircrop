@@ -23,6 +23,8 @@ data:
   CELERY_BROKER_URL: redis://redis-service:6379/0
   GEMINI_MODEL: gemini-flash-latest
   DJANGO_DEBUG: "0"
+  # Set from the Ingress host by each target; Django accepts it as a host.
+  PUBLIC_HOST: aircrop.invalid
 ---
 # Uploads, annotated images and PDFs, shared by api, worker and worker-ml.
 # ReadWriteOnce on k3s local-path means "one node": all three pods are

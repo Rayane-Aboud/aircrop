@@ -24,7 +24,7 @@ spec:
       terminationGracePeriodSeconds: 120
       containers:
       - name: worker
-        image: ghcr.io/rayane-aboud/aircrop-backend
+        image: aircrop-backend
         command: ["celery", "-A", "config", "worker", "-Q", "default",
                   "--concurrency", "4", "-E", "--loglevel", "info"]
         envFrom:
@@ -63,7 +63,7 @@ spec:
       terminationGracePeriodSeconds: 300
       containers:
       - name: worker-ml
-        image: ghcr.io/rayane-aboud/aircrop-ml
+        image: aircrop-ml
         # One job at a time per pod: YOLO uses all the CPU it gets. Scale
         # with replicas (HPA below), not concurrency.
         command: ["celery", "-A", "config", "worker", "-Q", "ml",
@@ -116,7 +116,7 @@ spec:
       securityContext: { runAsUser: 1000, runAsGroup: 1000 }
       containers:
       - name: scheduler
-        image: ghcr.io/rayane-aboud/aircrop-backend
+        image: aircrop-backend
         command: ["celery", "-A", "config", "beat", "--loglevel", "info",
                   "--schedule", "/tmp/celerybeat-schedule"]
         envFrom:
