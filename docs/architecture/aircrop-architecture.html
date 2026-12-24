@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aircrop — Functional specification and service architecture</title>
+<style>
+  @page { size: A4; margin: 13mm 13mm 13mm 13mm; }
+  :root {
+    --ink: #1c2421; --muted: #5d6a64; --line: #d9e0dc; --soft: #f3f6f4;
+    --green: #2f7d4f; --green-soft: #e4f1e8; --amber: #a86412; --amber-soft: #fbf0e0;
+    --blue: #2c5d8a; --blue-soft: #e3edf6; --violet: #6a4c93; --violet-soft: #eee8f6;
+    --red: #a33a32;
+  }
+  * { box-sizing: border-box; }
+  body { font: 9.4pt/1.4 "Inter", "Helvetica Neue", Arial, sans-serif; color: var(--ink); margin: 0; background: #fff; }
+  h1 { font-size: 24pt; line-height: 1.15; margin: 0 0 6pt; letter-spacing: -0.01em; }
+  h2 { font-size: 15pt; margin: 0 0 8pt; padding-top: 2pt; color: var(--ink); break-after: avoid; }
+  h3 { font-size: 11pt; margin: 11pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 7pt; }
+  ul { margin: 0 0 8pt; padding-left: 15pt; }
+  li { margin-bottom: 2pt; }
+  code { font: 8.6pt/1.3 "JetBrains Mono", "DejaVu Sans Mono", monospace; background: var(--soft); padding: 0 3pt; border-radius: 3px; }
+  pre { font: 8.4pt/1.4 "JetBrains Mono", "DejaVu Sans Mono", monospace; background: var(--soft); padding: 7pt 9pt; border-radius: 5px; margin: 0 0 8pt; white-space: pre-wrap; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 8pt; font-size: 8.3pt; break-inside: auto; }
+  th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1.2pt solid var(--ink); padding: 2.4pt 5pt; }
+  td { border-bottom: 0.6pt solid var(--line); padding: 2.4pt 5pt; vertical-align: top; }
+  tr { break-inside: avoid; }
+  .section { break-before: page; }
+  .muted { color: var(--muted); }
+  .small { font-size: 8.6pt; }
+  .tag { display: inline-block; font-size: 7.6pt; font-weight: 600; padding: 0.5pt 5pt; border-radius: 8pt; white-space: nowrap; }
+  .t-heavy { background: var(--amber-soft); color: var(--amber); }
+  .t-light { background: var(--green-soft); color: var(--green); }
+  .t-data { background: var(--blue-soft); color: var(--blue); }
+  .t-mon { background: var(--violet-soft); color: var(--violet); }
+  .callout { border-left: 3pt solid var(--green); background: var(--soft); padding: 7pt 10pt; margin: 0 0 9pt; break-inside: avoid; }
+  .callout.warn { border-color: var(--amber); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
+  .card { border: 0.8pt solid var(--line); border-radius: 6px; padding: 8pt 10pt; break-inside: avoid; }
+  .card h4 { margin: 0 0 4pt; font-size: 10pt; }
+  .fr { width: 46pt; color: var(--muted); font-family: "DejaVu Sans Mono", monospace; font-size: 8pt; }
+
+  /* cover */
+  .cover { height: 262mm; display: flex; flex-direction: column; }
+  .cover .logo { width: 64pt; height: auto; align-self: flex-start; margin-bottom: 70pt; }
+  .cover .kicker { color: var(--green); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; font-size: 9pt; margin-bottom: 8pt; }
+  .cover .sub { font-size: 12.5pt; color: var(--muted); max-width: 140mm; margin-bottom: 30pt; }
+  .cover .meta { margin-top: auto; font-size: 9pt; color: var(--muted); border-top: 0.8pt solid var(--line); padding-top: 9pt; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10pt; }
+  .cover .meta b { display: block; color: var(--ink); font-weight: 600; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10pt; margin-top: 6pt; }
+  .summary .card b { display: block; font-size: 17pt; color: var(--green); line-height: 1.1; }
+  .toc { margin: 0; padding: 0; list-style: none; font-size: 10pt; }
+  .toc li { padding: 3pt 0; border-bottom: 0.6pt dotted var(--line); }
+
+  /* diagram */
+  svg text { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; }
+  .figure { margin: 2pt 0 8pt; break-inside: avoid; }
+  .caption { font-size: 8.4pt; color: var(--muted); margin-top: 3pt; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ COVER -->
+<div class="cover">
+  <img class="logo" src="../../frontend/src/assets/aircrop-logo.svg" alt="Aircrop">
+  <div class="kicker">Technical specification</div>
+  <h1>Functional specification and service architecture</h1>
+  <p class="sub">What the Aircrop platform does, and how it now runs as separate services: light web services, heavy ML workers and a monitoring stack, on k3s in the cloud and Docker Compose on a field laptop.</p>
+
+  <div class="summary">
+    <div class="card"><b>8</b>services per environment, each with a single job, plus the monitoring stack</div>
+    <div class="card"><b>395 MB</b>size of the API/worker image, now without PyTorch (ML image: 3.0 GB)</div>
+    <div class="card"><b>0</b>analyses lost on a redeploy: jobs return to the queue if a worker dies</div>
+  </div>
+
+  <h3 style="margin-top:26pt">Contents</h3>
+  <ol class="toc">
+    <li>1. Functional specification — actors, functions, non-functional requirements</li>
+    <li>2. Service architecture — containers, separation of heavy services, request flows</li>
+    <li>3. APIs per container</li>
+    <li>4. Monitoring — one Grafana for every service and machine</li>
+    <li>5. Deployment — k3s environments and the field-laptop setup</li>
+    <li>6. Limits and next steps</li>
+  </ol>
+
+  <div class="meta">
+    <div><b>Version</b>Branch <code>dev</code>, 24 December 2026</div>
+    <div><b>Scope</b>Backend, workers, data stores, monitoring, deployment</div>
+    <div><b>Status</b>Implemented and tested locally; not yet deployed to the cluster</div>
+  </div>
+</div>
+
+<!-- ============================================================ 1. FUNCTIONAL SPEC -->
+<div class="section">
+<h2>1. Functional specification</h2>
+<p>Aircrop gives agronomists a crop-health diagnosis from drone and field photos, and gives farmers the resulting reports. It also stitches drone flights into georeferenced maps of each field.</p>
+
+<h3>1.1 Actors</h3>
+<table>
+  <tr><th style="width:24%">Actor</th><th>Can do</th><th style="width:30%">Sees</th></tr>
+  <tr><td><b>Super admin</b><br><span class="muted small">platform owner</span></td><td>Creates agronomist accounts; everything an agronomist can do, on any land.</td><td>All users, lands, reports and orthomosaics.</td></tr>
+  <tr><td><b>Agronomist</b><br><span class="muted small">main user</span></td><td>Creates farmer accounts; creates and edits the farmers' lands and their boundaries; uploads photos for analysis; starts orthomosaic runs.</td><td>Only their own farmers and those farmers' lands and reports.</td></tr>
+  <tr><td><b>Farmer</b><br><span class="muted small">report recipient</span></td><td>Reads and downloads reports.</td><td>Only their own lands and reports.</td></tr>
+  <tr><td><b>Field laptop</b><br><span class="muted small">edge node, planned</span></td><td>Runs the same services offline in the field; syncs with the cloud when connected.</td><td>The data created on it, plus what it pulls from the cloud.</td></tr>
+</table>
+
+<h3>1.2 Functions</h3>
+<table>
+  <tr><th class="fr">ID</th><th style="width:22%">Function</th><th>Requirement</th><th style="width:15%">Runs on</th></tr>
+  <tr><td class="fr">FR-01</td><td>Sign in</td><td>Users sign in with a username and password and receive JWT access and refresh tokens. Every other function requires a valid token.</td><td><span class="tag t-light">api</span></td></tr>
+  <tr><td class="fr">FR-02</td><td>Manage users</td><td>Accounts are provisioned top-down: a super admin creates agronomists, an agronomist creates farmers that it then manages. Removing a user deactivates it and keeps its history.</td><td><span class="tag t-light">api</span></td></tr>
+  <tr><td class="fr">FR-03</td><td>Manage lands</td><td>An agronomist creates lands for their farmers with name, crop and location. Drawing the boundary on the satellite map sets area and centre point automatically.</td><td><span class="tag t-light">api</span></td></tr>
+  <tr><td class="fr">FR-04</td><td>Analyse crop photos</td><td>An agronomist uploads one or more photos of a land. The system returns at once and analyses them in the background: YOLO labels each region <i>healthy</i> or <i>stressed</i>, and the verdict for the survey is the worst one found.</td><td><span class="tag t-light">api</span> → <span class="tag t-heavy">worker-ml</span></td></tr>
+  <tr><td class="fr">FR-05</td><td>Write the report</td><td>After detection, the system adds the weather on the capture date and place, an agronomic report written by an LLM from these facts only (template report when unavailable), and a downloadable PDF.</td><td><span class="tag t-light">worker</span></td></tr>
+  <tr><td class="fr">FR-06</td><td>Follow progress</td><td>The page shows each analysis as pending, processing, done or failed, with the error when it failed.</td><td><span class="tag t-light">api</span></td></tr>
+  <tr><td class="fr">FR-07</td><td>Read reports</td><td>Each role sees the report history it is allowed to see, filterable by land, and downloads the PDFs.</td><td><span class="tag t-light">api</span></td></tr>
+  <tr><td class="fr">FR-08</td><td>Build orthomosaics</td><td>An agronomist uploads the photos of a drone flight in batches and starts processing. WebODM stitches them into a georeferenced map; the run's progress is followed until it completes.</td><td><span class="tag t-light">api</span> → <span class="tag t-heavy">WebODM</span></td></tr>
+  <tr><td class="fr">FR-09</td><td>View maps</td><td>A finished orthomosaic is shown as map tiles over the land, and its files (GeoTIFF, reports, models) can be downloaded through short-lived signed links.</td><td><span class="tag t-light">api</span></td></tr>
+  <tr><td class="fr">FR-10</td><td>Live weather</td><td>Each land shows current conditions and a short forecast. A land without coordinates is geocoded from its place name once.</td><td><span class="tag t-light">api</span></td></tr>
+  <tr><td class="fr">FR-11</td><td>Monitor the platform</td><td>An operator sees, in one place, whether every service is up, request rates and errors, queue lengths, task failures, resource use per container and per machine, and the logs of every container; alerts fire on defined thresholds.</td><td><span class="tag t-mon">monitoring</span></td></tr>
+</table>
+
+<h3>1.3 Non-functional requirements</h3>
+<table>
+  <tr><th class="fr">ID</th><th style="width:22%">Quality</th><th>Requirement</th><th style="width:26%">How it is met</th></tr>
+  <tr><td class="fr">NF-01</td><td>Responsiveness</td><td>Uploads and page requests never wait on ML or report generation.</td><td>All heavy work is queued; the API only stores and enqueues.</td></tr>
+  <tr><td class="fr">NF-02</td><td>Reliability</td><td>No analysis is lost when a pod restarts or a new version is deployed.</td><td>Jobs are acknowledged only once finished; Redis keeps its queue on disk.</td></tr>
+  <tr><td class="fr">NF-03</td><td>Independent scaling</td><td>ML capacity grows without touching the API, and the reverse.</td><td>Separate deployments and autoscalers for <code>api</code> and <code>worker-ml</code>.</td></tr>
+  <tr><td class="fr">NF-04</td><td>Isolation</td><td>A runaway job cannot starve the database or the API.</td><td>CPU and memory requests and limits on every container.</td></tr>
+  <tr><td class="fr">NF-05</td><td>Security</td><td>Each user reaches only the data their role allows; no secret is stored in git.</td><td>Role scoping in the repository layer; secrets created in the cluster only.</td></tr>
+  <tr><td class="fr">NF-06</td><td>Portability</td><td>The same code runs in the cloud and on a field laptop, against a local or a cloud database.</td><td>Same images; <code>DATABASE_URL</code>; Compose for the laptop, k3s for the cloud.</td></tr>
+  <tr><td class="fr">NF-07</td><td>Observability</td><td>Any failure is visible within minutes, with its logs.</td><td>Prometheus, Loki and Grafana; alert rules (section 4).</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ 2. ARCHITECTURE -->
+<div class="section">
+<h2>2. Service architecture</h2>
+<p>One codebase, built into two images and started in different roles. The web-facing services stay light; everything slow or CPU-heavy runs in workers behind a queue.</p>
+
+<div class="figure">
+<svg viewBox="0 0 720 560" width="92%" style="display:block;margin:0 auto" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5d6a64"/></marker>
+  </defs>
+  <style>
+    .zone { fill: #f7f9f8; stroke: #d9e0dc; stroke-width: 1; }
+    .zlabel { font-size: 10px; font-weight: 700; fill: #5d6a64; letter-spacing: .06em; }
+    .box { stroke-width: 1.2; rx: 6; }
+    .light { fill: #e4f1e8; stroke: #2f7d4f; }
+    .heavy { fill: #fbf0e0; stroke: #a86412; }
+    .data { fill: #e3edf6; stroke: #2c5d8a; }
+    .mon { fill: #eee8f6; stroke: #6a4c93; }
+    .ext { fill: #ffffff; stroke: #9aa6a0; stroke-dasharray: 4 3; }
+    .name { font-size: 12px; font-weight: 700; fill: #1c2421; }
+    .desc { font-size: 9.5px; fill: #3c4742; }
+    .edge { stroke: #5d6a64; stroke-width: 1.2; fill: none; marker-end: url(#arr); }
+    .edge-q { stroke: #a86412; stroke-width: 1.3; fill: none; marker-end: url(#arr); stroke-dasharray: 5 3; }
+    .elabel { font-size: 9px; fill: #5d6a64; }
+  </style>
+
+  <!-- cluster zone -->
+  <rect class="zone" x="10" y="34" width="530" height="516" rx="10"/>
+  <text class="zlabel" x="24" y="54">K3S NAMESPACE · aircrop / aircrop-staging</text>
+
+  <!-- browser -->
+  <rect class="box ext" x="180" y="0" width="170" height="26"/>
+  <text class="name" x="265" y="17" text-anchor="middle">Browser</text>
+  <path class="edge" d="M265,26 L265,66"/>
+
+  <!-- ingress + frontend -->
+  <rect class="box light" x="160" y="68" width="210" height="46"/>
+  <text class="name" x="172" y="86">Traefik ingress → frontend</text>
+  <text class="desc" x="172" y="102">nginx: React app; proxies /api and /media</text>
+  <path class="edge" d="M265,114 L265,142"/>
+
+  <!-- api -->
+  <rect class="box light" x="160" y="144" width="210" height="56"/>
+  <text class="name" x="172" y="162">api  ×1–3</text>
+  <text class="desc" x="172" y="178">Django + Gunicorn · REST API, auth,</text>
+  <text class="desc" x="172" y="191">lands, reports · enqueues jobs</text>
+
+  <!-- redis -->
+  <rect class="box data" x="200" y="248" width="130" height="46"/>
+  <text class="name" x="212" y="266">redis</text>
+  <text class="desc" x="212" y="282">queues: ml, default</text>
+  <path class="edge-q" d="M265,200 L265,246"/>
+  <text class="elabel" x="272" y="228">enqueue</text>
+
+  <!-- workers row -->
+  <rect class="box heavy" x="24" y="340" width="160" height="62"/>
+  <text class="name" x="36" y="358">worker-ml  ×1–3</text>
+  <text class="desc" x="36" y="374">queue ml · YOLO (PyTorch)</text>
+  <text class="desc" x="36" y="388">1 job per pod · 1–2 CPU, 3 GiB</text>
+
+  <rect class="box light" x="200" y="340" width="150" height="62"/>
+  <text class="name" x="212" y="358">worker</text>
+  <text class="desc" x="212" y="374">queue default · weather,</text>
+  <text class="desc" x="212" y="388">LLM report, PDF, ODM sync</text>
+
+  <rect class="box light" x="366" y="340" width="160" height="62"/>
+  <text class="name" x="378" y="358">scheduler</text>
+  <text class="desc" x="378" y="374">celery beat · periodic jobs</text>
+  <text class="desc" x="378" y="388">(orthomosaic sync every 30 s)</text>
+
+  <path class="edge-q" d="M240,294 L120,338"/>
+  <path class="edge-q" d="M265,294 L270,338"/>
+  <path class="edge-q" d="M446,338 L320,294"/>
+  <text class="elabel" x="120" y="312">ml</text>
+  <text class="elabel" x="276" y="322">default</text>
+  <text class="elabel" x="392" y="318">schedules</text>
+  <path class="edge-q" d="M184,362 L198,362"/>
+  <text class="elabel" x="150" y="420">hands over to default after detection</text>
+
+  <!-- data row -->
+  <rect class="box data" x="24" y="460" width="230" height="74"/>
+  <text class="name" x="36" y="478">postgres</text>
+  <text class="desc" x="36" y="494">users, lands, analyses, runs</text>
+  <text class="desc" x="36" y="508">+ postgres-exporter sidecar</text>
+  <text class="desc" x="36" y="522">volume postgres-pvc</text>
+
+  <rect class="box data" x="274" y="460" width="252" height="74"/>
+  <text class="name" x="286" y="478">media volume</text>
+  <text class="desc" x="286" y="494">photos, annotated images, PDFs</text>
+  <text class="desc" x="286" y="508">shared by api, worker, worker-ml</text>
+  <text class="desc" x="286" y="522">media-pvc (single node, see §6)</text>
+
+  <path class="edge" d="M104,402 L104,458"/>
+  <path class="edge" d="M275,402 L275,458"/>
+  <path class="edge" d="M160,186 L17,186 L17,497 L22,497"/>
+
+  <!-- external -->
+  <text class="zlabel" x="560" y="54">OUTSIDE THE CLUSTER</text>
+  <rect class="box ext" x="556" y="68" width="156" height="56"/>
+  <text class="name" x="568" y="86">WebODM stack</text>
+  <text class="desc" x="568" y="102">orthomosaic processing</text>
+  <text class="desc" x="568" y="115">(own host, NodeODX engine)</text>
+  <path class="edge" d="M370,170 L554,100"/>
+  <text class="elabel" x="436" y="128">tiles, downloads</text>
+
+  <rect class="box ext" x="556" y="150" width="156" height="44"/>
+  <text class="name" x="568" y="168">Gemini</text>
+  <text class="desc" x="568" y="184">LLM report text</text>
+
+  <rect class="box ext" x="556" y="206" width="156" height="44"/>
+  <text class="name" x="568" y="224">Open-Meteo</text>
+  <text class="desc" x="568" y="240">weather, geocoding</text>
+  <text class="elabel" x="558" y="266">All three are called by the api</text>
+  <text class="elabel" x="558" y="278">and the worker over HTTPS.</text>
+
+  <!-- monitoring -->
+  <rect class="box mon" x="556" y="290" width="156" height="244"/>
+  <text class="name" x="568" y="310">monitoring ns</text>
+  <text class="desc" x="568" y="330">Prometheus</text>
+  <text class="desc" x="568" y="345">Grafana (one dashboard)</text>
+  <text class="desc" x="568" y="360">Alertmanager</text>
+  <text class="desc" x="568" y="375">Loki + Alloy (logs)</text>
+  <text class="desc" x="568" y="390">node-exporter, cAdvisor</text>
+  <text class="desc" x="568" y="405">kube-state-metrics</text>
+  <text class="desc" x="568" y="428">scrapes: api /metrics,</text>
+  <text class="desc" x="568" y="441">flower (Celery), redis,</text>
+  <text class="desc" x="568" y="454">postgres exporters</text>
+  <rect class="box mon" x="380" y="248" width="146" height="46"/>
+  <text class="name" x="392" y="266">flower</text>
+  <text class="desc" x="392" y="282">Celery task metrics</text>
+  <path class="edge" d="M330,271 L378,271"/>
+</svg>
+<div class="caption">Figure 1 — Containers of one environment on k3s. Green: light, web or I/O-bound. Amber: CPU-heavy. Blue: state. Violet: monitoring. Dashed: outside the cluster. Dashed amber arrows: job queues.</div>
+</div>
+</div>
+
+<div>
+<h3>2.1 Container catalogue</h3>
+<table>
+  <tr><th style="width:15%">Container</th><th style="width:16%">Image</th><th>Responsibility</th><th style="width:19%">Resources (request / limit)</th><th style="width:13%">Scaling</th></tr>
+  <tr><td><b>frontend</b> <span class="tag t-light">light</span></td><td class="small">aircrop-frontend</td><td>Serves the React app; proxies <code>/api</code> and <code>/media</code> to the API.</td><td class="small">20m / 300m CPU<br>32 / 128 MiB</td><td class="small">replicas</td></tr>
+  <tr><td><b>api</b> <span class="tag t-light">light</span></td><td class="small">aircrop-backend</td><td>All HTTP endpoints (section 3). Validates, stores, enqueues. Runs migrations in an init container before it starts.</td><td class="small">250m / 1 CPU<br>384 MiB / 1 GiB</td><td class="small">HPA 1–3 at 70% CPU</td></tr>
+  <tr><td><b>worker</b> <span class="tag t-light">light</span></td><td class="small">aircrop-backend</td><td>Queue <code>default</code>: weather, LLM report, PDF, WebODM state sync. Network-bound, 4 jobs in parallel.</td><td class="small">100m / 1 CPU<br>256 / 768 MiB</td><td class="small">replicas</td></tr>
+  <tr><td><b>worker-ml</b> <span class="tag t-heavy">heavy</span></td><td class="small">aircrop-ml</td><td>Queue <code>ml</code>: YOLO on every photo of a survey. The only container with PyTorch. One job per pod.</td><td class="small">1 / 2 CPU<br>1.5 / 3 GiB</td><td class="small">HPA 1–3 at 75% CPU</td></tr>
+  <tr><td><b>scheduler</b> <span class="tag t-light">light</span></td><td class="small">aircrop-backend</td><td>Celery beat: enqueues periodic jobs. Always exactly one.</td><td class="small">20m / 200m CPU<br>96 / 256 MiB</td><td class="small">fixed at 1</td></tr>
+  <tr><td><b>redis</b> <span class="tag t-data">state</span></td><td class="small">valkey 8 + redis_exporter</td><td>Job queues, persisted to disk (append-only file).</td><td class="small">50m / 300m CPU<br>64 / 256 MiB</td><td class="small">1</td></tr>
+  <tr><td><b>postgres</b> <span class="tag t-data">state</span></td><td class="small">postgres 16 + postgres_exporter</td><td>All application data.</td><td class="small">250m / 1 CPU<br>512 MiB / 1 GiB</td><td class="small">1</td></tr>
+  <tr><td><b>flower</b> <span class="tag t-mon">monitoring</span></td><td class="small">mher/flower 2.2</td><td>Celery task and worker metrics for Prometheus; internal UI.</td><td class="small">50m / 300m CPU<br>128 / 256 MiB</td><td class="small">1</td></tr>
+</table>
+<p class="small muted">Plus the monitoring namespace (section 4) and the WebODM stack, which runs on its own host because one large flight needs 16 GB of RAM or more.</p>
+
+<h3>2.2 What was separated, and why</h3>
+<div class="grid2">
+  <div class="card">
+    <h4>Before</h4>
+    <ul class="small">
+      <li>One backend container did everything: HTTP, YOLO, weather, LLM calls, PDFs, WebODM relays.</li>
+      <li>Analyses ran on threads inside the web process: a redeploy killed them and left them "processing" forever.</li>
+      <li>Every API deploy shipped PyTorch.</li>
+      <li>Migrations ran at every API start; no health probes, no resource limits.</li>
+      <li>Postgres password committed in git.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>After</h4>
+    <ul class="small">
+      <li>Analysis split in two stages on two queues: <b>detect</b> (YOLO, <code>worker-ml</code>) then <b>enrich</b> (weather, LLM, PDF, <code>worker</code>).</li>
+      <li>Jobs acknowledged only when finished: a killed worker returns its job to the queue.</li>
+      <li>PyTorch only in the ML image: API image 395 MB instead of about 3 GB (the old single image carried PyTorch).</li>
+      <li>Migrations in an init container; readiness and liveness probes; limits on every container; non-root user.</li>
+      <li>Secrets created in the cluster only.</li>
+    </ul>
+  </div>
+</div>
+
+<h3>2.3 Flow of one crop analysis</h3>
+<table>
+  <tr><th style="width:5%">#</th><th style="width:16%">Container</th><th>Step</th></tr>
+  <tr><td>1</td><td>api</td><td><code>POST /api/analyze/</code>: checks the user may use the land, stores the photos on the media volume, creates the analysis (<i>pending</i>), enqueues <code>detect_analysis</code> on queue <code>ml</code>, answers <b>202</b> immediately.</td></tr>
+  <tr><td>2</td><td>worker-ml</td><td>Marks it <i>processing</i>, runs YOLO on each photo, saves annotated images and the aggregated verdict, then enqueues <code>enrich_analysis</code> on queue <code>default</code>.</td></tr>
+  <tr><td>3</td><td>worker</td><td>Adds the weather (Open-Meteo), replaces the template text with the LLM report (Gemini) when available, renders the PDF, marks the analysis <i>done</i>.</td></tr>
+  <tr><td>4</td><td>api</td><td>The page polls <code>GET /api/analyze/{id}/</code> and shows the result and the PDF link.</td></tr>
+</table>
+<p class="small">Without a queue configured (<code>CELERY_BROKER_URL</code> empty: development, a laptop without Redis, tests) the same two stages run one after the other on a background thread inside the API, as before.</p>
+</div>
+
+<!-- ============================================================ 3. APIs -->
+<div class="section">
+<h2>3. APIs per container</h2>
+
+<h3 style="margin-top:4pt">api — HTTP, port 8000 <span class="tag t-light">public through the frontend</span></h3>
+<table>
+  <tr><th style="width:13%">Method</th><th style="width:38%">Endpoint</th><th>Purpose</th><th style="width:16%">Who</th></tr>
+  <tr><td>POST</td><td><code>/api/auth/login/</code></td><td>Tokens and profile</td><td class="small">anyone</td></tr>
+  <tr><td>POST</td><td><code>/api/auth/refresh/</code></td><td>New access token</td><td class="small">signed in</td></tr>
+  <tr><td>GET</td><td><code>/api/auth/me/</code></td><td>Current user</td><td class="small">signed in</td></tr>
+  <tr><td>CRUD</td><td><code>/api/users/</code></td><td>Provision and deactivate users</td><td class="small">admin, agronomist</td></tr>
+  <tr><td>CRUD</td><td><code>/api/lands/</code></td><td>Lands and boundaries (<code>?farmer=</code>)</td><td class="small">read: all · write: admin, agronomist</td></tr>
+  <tr><td>GET</td><td><code>/api/reports/</code></td><td>Report history (<code>?land=</code>)</td><td class="small">all, scoped</td></tr>
+  <tr><td>POST</td><td><code>/api/analyze/</code></td><td>Upload photos, start an analysis</td><td class="small">admin, agronomist</td></tr>
+  <tr><td>GET</td><td><code>/api/analyze/{id}/</code></td><td>Status and result</td><td class="small">all, scoped</td></tr>
+  <tr><td>GET</td><td><code>/api/analyze/{id}/report.pdf</code></td><td>PDF report</td><td class="small">all, scoped</td></tr>
+  <tr><td>GET, POST</td><td><code>/api/orthomosaics/</code></td><td>List runs; start one for a land</td><td class="small">read: all · start: admin, agronomist</td></tr>
+  <tr><td>GET</td><td><code>/api/orthomosaics/{id}/</code></td><td>Run status</td><td class="small">all, scoped</td></tr>
+  <tr><td>POST</td><td><code>/api/orthomosaics/{id}/images/</code></td><td>Upload a batch of flight photos</td><td class="small">admin, agronomist</td></tr>
+  <tr><td>POST</td><td><code>/api/orthomosaics/{id}/commit/</code></td><td>Start processing</td><td class="small">admin, agronomist</td></tr>
+  <tr><td>GET</td><td><code>/api/orthomosaics/{id}/tiles/{z}/{x}/{y}.png</code></td><td>Map tiles (relayed from WebODM)</td><td class="small">signed link</td></tr>
+  <tr><td>GET</td><td><code>/api/orthomosaics/{id}/download/{asset}</code></td><td>Result files (relayed)</td><td class="small">signed link</td></tr>
+  <tr><td>GET</td><td><code>/api/weather/</code></td><td>Current weather and forecast (<code>?land=</code> or <code>?lat=&amp;lon=</code>)</td><td class="small">signed in</td></tr>
+  <tr><td>GET</td><td><code>/api/samples/</code>, <code>/api/samples/{id}/image/</code></td><td>Demo photos</td><td class="small">anyone</td></tr>
+  <tr><td>GET</td><td><code>/api/healthz</code> · <code>/api/readyz</code></td><td>Liveness · readiness (database reachable)</td><td class="small">k3s probes</td></tr>
+  <tr><td>GET</td><td><code>/metrics</code></td><td>Prometheus metrics (not routed by nginx)</td><td class="small">Prometheus</td></tr>
+  <tr><td>—</td><td><code>/admin/</code>, <code>/media/…</code></td><td>Django admin; stored files</td><td class="small">staff; via nginx</td></tr>
+</table>
+
+<h3>Workers — Celery tasks <span class="tag t-heavy">internal, through Redis</span></h3>
+<table>
+  <tr><th style="width:30%">Task</th><th style="width:13%">Queue</th><th style="width:16%">Container</th><th>Does</th></tr>
+  <tr><td><code>api.tasks.detect_analysis</code></td><td>ml</td><td>worker-ml</td><td>YOLO on a survey, stores the verdict, enqueues enrichment.</td></tr>
+  <tr><td><code>api.tasks.enrich_analysis</code></td><td>default</td><td>worker</td><td>Weather, LLM report, PDF; marks the analysis done.</td></tr>
+  <tr><td><code>api.tasks.sync_orthomosaics</code></td><td>default</td><td>worker (every 30 s, from scheduler)</td><td>Pulls the state of unfinished WebODM runs, so runs complete even with no page open.</td></tr>
+</table>
+
+<h3>Other containers</h3>
+<table>
+  <tr><th style="width:18%">Container</th><th style="width:22%">Port</th><th>Interface</th></tr>
+  <tr><td>frontend</td><td>80</td><td><code>/</code> React app · <code>/api/</code> → api (25 MB uploads; 100 MB and 600 s for <code>/api/orthomosaics/</code>) · <code>/media/</code> → api</td></tr>
+  <tr><td>redis</td><td>6379 · 9121</td><td>Redis protocol (queues) · Prometheus metrics</td></tr>
+  <tr><td>postgres</td><td>5432 · 9187</td><td>PostgreSQL · Prometheus metrics</td></tr>
+  <tr><td>flower</td><td>5555</td><td>Celery UI and <code>/metrics</code></td></tr>
+  <tr><td>WebODM (external)</td><td>8000 / 8010</td><td><code>/api/token-auth/</code>, <code>/api/projects/</code>, <code>…/tasks/</code> (create, upload, commit, tiles, download)</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ 4. MONITORING -->
+<div>
+<h2 style="margin-top:16pt">4. Monitoring</h2>
+<p>Every service and machine reports to one Grafana. The same alert rules and the same dashboard are used in both deployments; they are written once in <code>monitoring/</code> and copied to <code>k8s/monitoring/</code> by <code>monitoring/sync_k8s.py</code>.</p>
+
+<table>
+  <tr><th style="width:22%">What</th><th style="width:26%">Collected by</th><th>Signals</th></tr>
+  <tr><td>API</td><td>django-prometheus at <code>/metrics</code></td><td>Requests per second by status and view, latency histograms, exceptions. Works across Gunicorn's worker processes.</td></tr>
+  <tr><td>Background jobs</td><td>Flower · redis_exporter</td><td>Tasks succeeded, failed and retried by name; task runtime; workers online; length of the <code>ml</code> and <code>default</code> queues.</td></tr>
+  <tr><td>Database</td><td>postgres_exporter (sidecar)</td><td>Up, connections, transactions, database size.</td></tr>
+  <tr><td>Containers</td><td>cAdvisor (kubelet on k3s)</td><td>CPU, memory, network and restarts per container.</td></tr>
+  <tr><td>Machines</td><td>node-exporter</td><td>CPU, memory, disk use, network per host.</td></tr>
+  <tr><td>Logs</td><td>Alloy → Loki</td><td>Every container's output, labelled by service (Compose) or namespace, pod and app (k3s).</td></tr>
+</table>
+
+<h3>Dashboard "Aircrop overview"</h3>
+<p>Health (services up, firing alerts) · API (requests by status, p50/p95 latency, slowest views) · Background jobs (queue lengths, tasks by outcome, runtimes) · Containers (CPU, memory) · Machine and data (host CPU, memory, disk, Postgres connections) · Logs (lines containing errors or tracebacks).</p>
+
+<h3>Alert rules</h3>
+<table>
+  <tr><th style="width:22%">Alert</th><th>Fires when</th><th style="width:14%">Severity</th></tr>
+  <tr><td>ServiceDown</td><td>A scrape target has not answered for 2 minutes.</td><td>critical</td></tr>
+  <tr><td>ApiErrorRate</td><td>More than 5% of API responses are 5xx for 5 minutes.</td><td>warning</td></tr>
+  <tr><td>ApiSlow</td><td>API p95 latency above 2 s for 10 minutes.</td><td>warning</td></tr>
+  <tr><td>MlQueueBacklog</td><td>More than 20 analyses waiting on the <code>ml</code> queue for 10 minutes: add <code>worker-ml</code> capacity.</td><td>warning</td></tr>
+  <tr><td>TasksFailing</td><td>More than 3 failed background tasks in 15 minutes.</td><td>warning</td></tr>
+  <tr><td>DiskAlmostFull</td><td>A filesystem is over 85% full for 10 minutes.</td><td>warning</td></tr>
+  <tr><td>MemoryPressure</td><td>Host memory above 90% for 10 minutes.</td><td>warning</td></tr>
+</table>
+
+<h3>Where it runs</h3>
+<div class="grid2">
+  <div class="card"><h4>k3s (cloud)</h4><p class="small">Helm charts in namespace <code>monitoring</code>: kube-prometheus-stack (Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics), Loki, Alloy. Aircrop adds ServiceMonitors for the api, Flower, Redis and Postgres in every namespace, a PrometheusRule and the dashboard ConfigMap. One command: <code>k8s/monitoring/install.sh</code>.</p></div>
+  <div class="card"><h4>Docker Compose (laptop, dev)</h4><p class="small">Opt-in profile: <code>docker compose --profile monitoring up -d</code> adds Prometheus, Grafana (port 3001), Loki, Alloy, Flower, cAdvisor, node-exporter and the Redis and Postgres exporters. Ports are bound to localhost only.</p></div>
+</div>
+<div class="callout small"><b>Watching the field laptops from the cloud.</b> Each deployment labels its data with a <code>site</code>. The next step is for a laptop's Prometheus to forward its metrics to the cloud Prometheus with <code>remote_write</code>, which buffers while offline and catches up when the laptop reconnects, so the cloud Grafana shows every site.</div>
+</div>
+
+<!-- ============================================================ 5. DEPLOYMENT -->
+<div class="section">
+<h2>5. Deployment</h2>
+
+<h3 style="margin-top:4pt">5.1 Environments</h3>
+<table>
+  <tr><th style="width:14%">Branch</th><th style="width:22%">Environment</th><th style="width:30%">Where</th><th>Images tagged</th></tr>
+  <tr><td><code>dev</code></td><td>Development</td><td>Docker Compose on a workstation</td><td><code>dev</code> (built locally)</td></tr>
+  <tr><td><code>staging</code></td><td>Staging</td><td>k3s, namespace <code>aircrop-staging</code><br><span class="small muted">staging.aircrop.51.91.101.83.nip.io</span></td><td><code>staging</code>; autoscalers capped at 1</td></tr>
+  <tr><td><code>master</code></td><td>Production</td><td>k3s, namespace <code>default</code><br><span class="small muted">aircrop.51.91.101.83.nip.io</span></td><td><code>production</code></td></tr>
+  <tr><td>—</td><td>Field laptop</td><td>Docker Compose, offline-capable</td><td>production images</td></tr>
+</table>
+<p class="small">Production stays in the <code>default</code> namespace on purpose: the existing database and media volumes live there, and a new namespace would start empty.</p>
+
+<h3>5.2 Repository layout</h3>
+<pre>backend/Dockerfile            targets "app" (API, worker, scheduler) and "ml" (worker-ml)
+backend/requirements.txt      base set · requirements-ml.txt adds PyTorch/YOLO
+backend/gunicorn.conf.py      workers, threads, multi-process metrics
+docker-compose.yml            every service; "monitoring" profile
+k8s/base/                     config, postgres, redis, api, workers, frontend, flower
+k8s/overlays/staging/         namespace, image tags, ingress, HPA cap
+k8s/overlays/production/      namespace, image tags, ingress
+k8s/monitoring/               Helm values, ServiceMonitors, rules, dashboard, install.sh
+monitoring/                   shared rules, dashboard, Prometheus/Alloy/Grafana config</pre>
+
+<h3>5.3 Commands</h3>
+<pre># cloud — once per namespace: the two secrets (see k8s/base/config.yaml), then
+kubectl apply -k k8s/overlays/staging
+kubectl apply -k k8s/overlays/production
+k8s/monitoring/install.sh
+
+# laptop / development
+docker compose up -d --build                         # app at http://localhost:8080
+docker compose --profile monitoring up -d            # Grafana at http://localhost:3001</pre>
+
+<h3>5.4 Verification done</h3>
+<ul class="small">
+  <li><b>Tests:</b> backend suite passes (58 tests), including the two-stage pipeline, job dispatch and queue routing, health probes and the repository layer; also on PostgreSQL through <code>DATABASE_URL</code>.</li>
+  <li><b>Full stack in Docker Compose:</b> all 16 containers (8 application, 8 monitoring) start and report healthy.</li>
+  <li><b>Real analysis end to end</b> through nginx: the upload answered <b>202 in 0.13 s</b>; <code>detect_analysis</code> ran on <code>worker-ml</code> with the real YOLO model (2.0 s for two photos, model load included); <code>enrich_analysis</code> ran on <code>worker</code> (0.6 s); the result was <i>done</i> with its PDF about 3 s after the upload.</li>
+  <li><b>Reliability:</b> with <code>worker-ml</code> stopped, a new analysis waited in the <code>ml</code> queue (<i>pending</i>); after restarting the worker it completed and the queue emptied.</li>
+  <li><b>Monitoring:</b> all 7 Prometheus targets up; API status codes and latency, Celery events, queue lengths, Postgres, per-container and host metrics recorded; Loki holds logs from every container on the host (WebODM's included); the ServiceDown alert fired on a real fault and cleared once fixed.</li>
+  <li><b>Bug found by that alert and fixed:</b> Django rejected requests addressed to the API by its internal name or pod IP. On k3s, readiness probes would have failed and the API would never have received traffic; the pod IP is now accepted through the downward API.</li>
+  <li><b>Kubernetes manifests:</b> the staging, production and monitoring kustomizations render, and all 45 resources pass strict schema validation (CRDs included). Not yet applied to a cluster.</li>
+</ul>
+</div>
+
+<!-- ============================================================ 6. LIMITS -->
+<div class="section">
+<h2>6. Limits and next steps</h2>
+<table>
+  <tr><th style="width:26%">Limit</th><th>Consequence</th><th style="width:34%">Next step</th></tr>
+  <tr><td>Media on a single-node volume</td><td>api, worker and worker-ml must run on the node that holds <code>media-pvc</code>. Fine on today's single VPS; blocks a second node.</td><td>Object storage (MinIO on the laptop, OVH S3 in the cloud) through django-storages.</td></tr>
+  <tr><td>ML scales on CPU, not on backlog</td><td>A queue can grow while CPU looks moderate.</td><td>KEDA: scale <code>worker-ml</code> on the length of the <code>ml</code> queue.</td></tr>
+  <tr><td>Migrations in the API init container</td><td>If the API scales out during a deploy, several pods try to migrate at the same time.</td><td>A migration Job run once per deploy by CI.</td></tr>
+  <tr><td>Images built by hand</td><td>No guarantee the image tested is the image deployed.</td><td>CI: test every push; build and push <code>staging</code> and <code>production</code> tags from their branches.</td></tr>
+  <tr><td>Laptop and cloud not yet synchronised</td><td>Each one works on its own database.</td><td>Change log behind the repositories' write hook; push/pull sync endpoints; laptop sync worker.</td></tr>
+  <tr><td>Placeholder verdict when YOLO is missing</td><td>Without the model, a random verdict is shown, marked only as "dummy".</td><td>Fail the analysis instead, now that YOLO lives in a dedicated worker.</td></tr>
+  <tr><td>WebODM outside the cluster</td><td>Its capacity and health are managed separately.</td><td>Monitor its host with node-exporter; later, a dedicated processing node.</td></tr>
+</table>
+</div>
+
+</body>
+</html>

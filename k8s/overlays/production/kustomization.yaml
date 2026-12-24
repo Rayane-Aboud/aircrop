@@ -1,0 +1,14 @@
+# Production: built from "master".
+# Stays in the "default" namespace on purpose: the existing postgres-pvc and
+# media-pvc live there, and a new namespace would start with empty volumes.
+#   kubectl apply -k k8s/overlays/production
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: default
+resources:
+- ../../base
+- ingress.yaml
+images:
+- { name: ghcr.io/rayane-aboud/aircrop-backend, newTag: production }
+- { name: ghcr.io/rayane-aboud/aircrop-ml, newTag: production }
+- { name: ghcr.io/rayane-aboud/aircrop-frontend, newTag: production }

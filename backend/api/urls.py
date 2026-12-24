@@ -42,6 +42,8 @@ urlpatterns = [
         name='orthomosaic-download',
     ),
     path('weather/', views.weather_now, name='weather-now'),
+    path('healthz', views.healthz, name='healthz'),
+    path('readyz', views.readyz, name='readyz'),
     path('samples/', views.list_samples, name='list-samples'),
     path('samples/<str:sample_id>/image/', views.sample_image, name='sample-image'),
 ]

@@ -43,6 +43,10 @@ DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'
 # Base hosts plus any extra comma-separated hosts from the ALLOWED_HOSTS env var.
 ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'aircrop.51.91.101.83.nip.io', '.nip.io']
 ALLOWED_HOSTS += [h for h in os.environ.get('ALLOWED_HOSTS', '').split(',') if h]
+# On k3s, kubelet probes and Prometheus reach the pod by its IP address, sent
+# as the Host header. The pod's IP comes in through the downward API.
+if os.environ.get('POD_IP'):
+    ALLOWED_HOSTS.append(os.environ['POD_IP'])
 
 
 # Application definition
@@ -58,12 +62,14 @@ INSTALLED_APPS = [
     'rest_framework',
     'accounts',
     'api',
+    'django_prometheus',
 ]
 
 # Custom user model carries the role (super_admin / agronomist / farmer).
 AUTH_USER_MODEL = 'accounts.User'
 
 MIDDLEWARE = [
+    'django_prometheus.middleware.PrometheusBeforeMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -72,6 +78,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'django_prometheus.middleware.PrometheusAfterMiddleware',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -202,6 +209,27 @@ GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 # Pinning an exact version (e.g. 'gemini-2.5-flash') can break, as older ones
 # get retired for new API keys. Override per-env with GEMINI_MODEL.
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-flash-latest')
+
+# Background jobs (config/celery.py). Set CELERY_BROKER_URL (Redis) to run
+# YOLO and report generation on the worker containers; leave it empty to
+# run them on a thread inside the API process (dev, laptop without Redis).
+CELERY_BROKER_URL = os.environ.get('CELERY_BROKER_URL', '')
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_DEFAULT_QUEUE = 'default'
+CELERY_TASK_ROUTES = {
+    'api.tasks.detect_analysis': {'queue': 'ml'},
+}
+# A job is acknowledged only once it finishes: if a worker pod dies or is
+# redeployed mid-job, the job goes back to the queue instead of being lost.
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Longer than the slowest job (a big survey on CPU), or Redis would hand an
+# in-progress job to a second worker.
+CELERY_BROKER_TRANSPORT_OPTIONS = {'visibility_timeout': 2 * 60 * 60}
+CELERY_BEAT_SCHEDULE = {
+    'sync-orthomosaics': {'task': 'api.tasks.sync_orthomosaics', 'schedule': 30.0},
+}
 
 # CORS: allow all origins in dev; in production, set CORS_ALLOWED_ORIGINS
 # (comma-separated) via env, e.g. "https://aircrop.example.com".

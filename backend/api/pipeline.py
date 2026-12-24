@@ -1,11 +1,18 @@
 """
-Background analysis pipeline.
+Crop-analysis pipeline, in two stages that run on different workers:
 
-Extracted from views.py so the HTTP layer stays thin. `process_analysis` runs
-on a background thread and orchestrates the deterministic YOLO verdict (ml.py),
-best-effort weather enrichment (weather.py), the optional LLM-written report
-(llm.py) and the downloadable PDF (report_pdf.py). Each enrichment is
-fail-soft: a failure is logged and the core analysis still completes.
+1. ``detect``  (queue ``ml``, the worker-ml container, which has PyTorch):
+   YOLO on every image of the survey, aggregated into one verdict.
+2. ``enrich``  (queue ``default``, the light worker container): weather,
+   the optional LLM-written report and the PDF. Network-bound, no PyTorch.
+
+Splitting them keeps the heavy ML image out of everything else and lets each
+stage scale on its own. ``process_analysis`` runs both in one go; it's used
+when no job queue is configured (local dev, a laptop without Redis, tests).
+See api/jobs.py for how a stage is dispatched.
+
+The vision verdict is deterministic and authoritative; every enrichment is
+fail-soft: a failure is logged and the analysis still completes.
 """
 
 import logging
@@ -23,21 +30,24 @@ logger = logging.getLogger(__name__)
 
 
 def process_analysis(analysis_id):
-    """
-    Runs on a background thread so the upload request returns immediately.
+    """Both stages back to back (no job queue configured)."""
+    if detect(analysis_id):
+        enrich(analysis_id)
 
-    Analyzes every drone image in the survey independently, then aggregates
-    their detections into one overall verdict + report. The worst status wins:
-    ``summarize_health`` flags the survey as stressed if *any* image is.
+
+def detect(analysis_id):
+    """
+    Stage 1 (ml queue): run YOLO on every image of the survey and store the
+    aggregated verdict. The worst status wins: the survey is "stressed" if
+    any image is. Returns True when stage 2 should run.
     """
     try:
         analysis = analyses.get(analysis_id)
         if analysis is None:
-            return
+            return False
         analyses.mark_processing(analysis)
 
-        update_fields = ['report', 'crop_health', 'status']
-
+        update_fields = ['report', 'crop_health']
         images = analyses.images(analysis)
         all_detections = []
         used_dummy = False
@@ -58,11 +68,29 @@ def process_analysis(analysis_id):
             all_detections, used_dummy = _analyze_survey_image(analysis, update_fields)
 
         crop_health = ml.summarize_health(all_detections)
-        report = ml.build_report(
+        analysis.crop_health = crop_health
+        analysis.report = ml.build_report(
             crop_health, all_detections, source='dummy' if used_dummy else 'yolo'
         )
-        analysis.report = report
-        analysis.crop_health = crop_health
+        analyses.save(analysis, fields=update_fields)
+        return True
+    except Exception as exc:  # noqa: BLE001 - always record failure on the row
+        logger.exception('Detection failed for %s', analysis_id)
+        analyses.mark_failed(analysis_id, str(exc))
+        return False
+
+
+def enrich(analysis_id):
+    """
+    Stage 2 (default queue): weather, LLM report and PDF on top of the
+    stored verdict, then mark the analysis done.
+    """
+    try:
+        analysis = analyses.get(analysis_id)
+        if analysis is None or analysis.crop_health is None:
+            return
+        update_fields = ['report', 'status']
+        crop_health = analysis.crop_health
 
         # Best-effort weather enrichment. Never fails the analysis.
         _attach_weather(analysis, update_fields)
@@ -77,6 +105,7 @@ def process_analysis(analysis_id):
         analysis.status = ImageAnalysis.Status.DONE
         analyses.save(analysis, fields=update_fields)
     except Exception as exc:  # noqa: BLE001 - always record failure on the row
+        logger.exception('Enrichment failed for %s', analysis_id)
         analyses.mark_failed(analysis_id, str(exc))
 
 

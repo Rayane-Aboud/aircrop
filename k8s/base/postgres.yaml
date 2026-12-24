@@ -1,0 +1,75 @@
+# Postgres, single replica on a persistent volume. Credentials come from
+# postgres-secret (see config.yaml; no longer committed to git).
+# The postgres-exporter sidecar exposes metrics for Prometheus on :9187.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  replicas: 1
+  # Recreate: the old pod releases the volume before the new one mounts it.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:16-alpine
+        ports:
+        - { name: postgres, containerPort: 5432 }
+        envFrom:
+        - secretRef: { name: postgres-secret }
+        env:
+        # Data in a subdirectory: Postgres refuses a volume root holding lost+found.
+        - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+        readinessProbe:
+          exec:
+            command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        resources:
+          requests: { cpu: 250m, memory: 512Mi }
+          limits: { cpu: "1", memory: 1Gi }
+        volumeMounts:
+        - { name: data, mountPath: /var/lib/postgresql/data }
+      - name: exporter
+        image: prometheuscommunity/postgres-exporter:v0.21.1
+        ports:
+        - { name: metrics, containerPort: 9187 }
+        env:
+        - name: DATA_SOURCE_USER
+          valueFrom: { secretKeyRef: { name: postgres-secret, key: POSTGRES_USER } }
+        - name: DATA_SOURCE_PASS
+          valueFrom: { secretKeyRef: { name: postgres-secret, key: POSTGRES_PASSWORD } }
+        - { name: DATA_SOURCE_URI, value: "localhost:5432/aircrop?sslmode=disable" }
+        resources:
+          requests: { cpu: 10m, memory: 32Mi }
+          limits: { cpu: 100m, memory: 64Mi }
+      volumes:
+      - name: data
+        persistentVolumeClaim: { claimName: postgres-pvc }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  labels: { app: postgres }
+spec:
+  selector: { app: postgres }
+  ports:
+  - { name: postgres, port: 5432, targetPort: postgres }
+  - { name: metrics, port: 9187, targetPort: metrics }

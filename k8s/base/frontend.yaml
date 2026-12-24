@@ -1,0 +1,36 @@
+# Frontend: nginx serving the built React app; proxies /api and /media to
+# backend-service (the api pods).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels: { app: frontend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      containers:
+      - name: frontend
+        image: ghcr.io/rayane-aboud/aircrop-frontend
+        ports:
+        - { name: http, containerPort: 80 }
+        readinessProbe:
+          httpGet: { path: /, port: http }
+          periodSeconds: 10
+        resources:
+          requests: { cpu: 20m, memory: 32Mi }
+          limits: { cpu: 300m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-service
+  labels: { app: frontend }
+spec:
+  selector: { app: frontend }
+  ports:
+  - { name: http, port: 80, targetPort: http }

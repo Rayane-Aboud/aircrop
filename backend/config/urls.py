@@ -20,6 +20,9 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 
 urlpatterns = [
+    # Prometheus scrape endpoint. Not routed by nginx (only /api and /media
+    # are), so it's reachable inside the cluster only.
+    path('', include('django_prometheus.urls')),
     path('admin/', admin.site.urls),
     path('api/', include('accounts.urls')),
     path('api/', include('api.urls')),

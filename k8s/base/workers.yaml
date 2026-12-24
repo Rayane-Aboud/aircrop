@@ -1,0 +1,128 @@
+# Background workers (Celery, config/celery.py).
+#
+#   worker     queue "default": weather, LLM report, PDF, WebODM sync.
+#              Same light image as the API.
+#   worker-ml  queue "ml": YOLO inference. The only pod with PyTorch.
+#   scheduler  celery beat: enqueues the periodic jobs. Exactly one replica.
+#
+# Jobs are acknowledged only when finished (CELERY_TASK_ACKS_LATE), so a pod
+# killed by a redeploy or a node problem hands its job back to the queue.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  labels: { app: worker, tier: backend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker, tier: backend }
+    spec:
+      securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 }
+      terminationGracePeriodSeconds: 120
+      containers:
+      - name: worker
+        image: ghcr.io/rayane-aboud/aircrop-backend
+        command: ["celery", "-A", "config", "worker", "-Q", "default",
+                  "--concurrency", "4", "-E", "--loglevel", "info"]
+        envFrom:
+        - configMapRef: { name: backend-config }
+        - secretRef: { name: postgres-secret }
+        - secretRef: { name: aircrop-secrets, optional: true }
+        livenessProbe:
+          exec:
+            command: ["sh", "-c", "celery -A config inspect ping -d celery@$HOSTNAME --timeout 10"]
+          initialDelaySeconds: 30
+          periodSeconds: 120
+          timeoutSeconds: 30
+        resources:
+          requests: { cpu: 100m, memory: 256Mi }
+          limits: { cpu: "1", memory: 768Mi }
+        volumeMounts:
+        - { name: media, mountPath: /app/media }
+      volumes:
+      - name: media
+        persistentVolumeClaim: { claimName: media-pvc }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-ml
+  labels: { app: worker-ml, tier: backend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: worker-ml }
+  template:
+    metadata:
+      labels: { app: worker-ml, tier: backend }
+    spec:
+      securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 }
+      terminationGracePeriodSeconds: 300
+      containers:
+      - name: worker-ml
+        image: ghcr.io/rayane-aboud/aircrop-ml
+        # One job at a time per pod: YOLO uses all the CPU it gets. Scale
+        # with replicas (HPA below), not concurrency.
+        command: ["celery", "-A", "config", "worker", "-Q", "ml",
+                  "--concurrency", "1", "-E", "--loglevel", "info"]
+        envFrom:
+        - configMapRef: { name: backend-config }
+        - secretRef: { name: postgres-secret }
+        - secretRef: { name: aircrop-secrets, optional: true }
+        livenessProbe:
+          exec:
+            command: ["sh", "-c", "celery -A config inspect ping -d celery@$HOSTNAME --timeout 10"]
+          initialDelaySeconds: 30
+          periodSeconds: 120
+          timeoutSeconds: 30
+        resources:
+          requests: { cpu: "1", memory: 1536Mi }
+          limits: { cpu: "2", memory: 3Gi }
+        volumeMounts:
+        - { name: media, mountPath: /app/media }
+      volumes:
+      - name: media
+        persistentVolumeClaim: { claimName: media-pvc }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: worker-ml
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: worker-ml }
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource: { name: cpu, target: { type: Utilization, averageUtilization: 75 } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scheduler
+  labels: { app: scheduler, tier: backend }
+spec:
+  replicas: 1          # never more: two would enqueue every periodic job twice
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: scheduler }
+  template:
+    metadata:
+      labels: { app: scheduler, tier: backend }
+    spec:
+      securityContext: { runAsUser: 1000, runAsGroup: 1000 }
+      containers:
+      - name: scheduler
+        image: ghcr.io/rayane-aboud/aircrop-backend
+        command: ["celery", "-A", "config", "beat", "--loglevel", "info",
+                  "--schedule", "/tmp/celerybeat-schedule"]
+        envFrom:
+        - configMapRef: { name: backend-config }
+        - secretRef: { name: postgres-secret }
+        - secretRef: { name: aircrop-secrets, optional: true }
+        resources:
+          requests: { cpu: 20m, memory: 96Mi }
+          limits: { cpu: 200m, memory: 256Mi }

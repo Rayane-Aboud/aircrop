@@ -143,6 +143,12 @@ class OrthomosaicRepository(Repository):
     def get_for_user(self, user, task_id):
         return self.first(self.for_user(user).select_related('land'), id=task_id)
 
+    def unfinished(self):
+        """Runs WebODM is still working on (committed, not yet finished)."""
+        return self.all().filter(
+            status__in=[OrthomosaicTask.Status.QUEUED, OrthomosaicTask.Status.RUNNING]
+        ).select_related('land')
+
     def get_completed(self, task_id):
         return self.first(self.all(), id=task_id, status=OrthomosaicTask.Status.COMPLETED)
 

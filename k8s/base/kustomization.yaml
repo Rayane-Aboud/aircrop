@@ -1,0 +1,16 @@
+# Aircrop on k3s: every service except monitoring (k8s/monitoring/) and
+# WebODM (its own stack). Deploy through an overlay:
+#   kubectl apply -k k8s/overlays/staging
+#   kubectl apply -k k8s/overlays/production
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+- pairs: { app.kubernetes.io/part-of: aircrop }
+resources:
+- config.yaml
+- postgres.yaml
+- redis.yaml
+- api.yaml
+- workers.yaml
+- frontend.yaml
+- flower.yaml

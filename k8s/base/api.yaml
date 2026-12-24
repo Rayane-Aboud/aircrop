@@ -1,0 +1,77 @@
+# API: Django + Gunicorn. Answers HTTP only; YOLO, reports and syncs run on
+# the workers. Stateless apart from the media volume.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  labels: { app: api, tier: backend }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api, tier: backend }
+    spec:
+      securityContext: { runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 }
+      initContainers:
+      # Schema migrations before the new version takes traffic.
+      - name: migrate
+        image: ghcr.io/rayane-aboud/aircrop-backend
+        command: ["python", "manage.py", "migrate", "--noinput"]
+        envFrom: &env
+        - configMapRef: { name: backend-config }
+        - secretRef: { name: postgres-secret }
+        - secretRef: { name: aircrop-secrets, optional: true }
+      containers:
+      - name: api
+        image: ghcr.io/rayane-aboud/aircrop-backend
+        ports:
+        - { name: http, containerPort: 8000 }
+        envFrom: *env
+        env:
+        # Probes and Prometheus call the pod by IP; Django must accept it as
+        # a host (config/settings.py). backend-service: nginx's proxy target.
+        - name: POD_IP
+          valueFrom: { fieldRef: { fieldPath: status.podIP } }
+        - { name: ALLOWED_HOSTS, value: "backend-service" }
+        readinessProbe:
+          httpGet: { path: /api/readyz, port: http }
+          periodSeconds: 10
+          timeoutSeconds: 3
+        livenessProbe:
+          httpGet: { path: /api/healthz, port: http }
+          initialDelaySeconds: 20
+          periodSeconds: 20
+          timeoutSeconds: 3
+        resources:
+          requests: { cpu: 250m, memory: 384Mi }
+          limits: { cpu: "1", memory: 1Gi }
+        volumeMounts:
+        - { name: media, mountPath: /app/media }
+      volumes:
+      - name: media
+        persistentVolumeClaim: { claimName: media-pvc }
+---
+# Kept as "backend-service": the frontend's nginx proxies /api and /media to it.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-service
+  labels: { app: api }
+spec:
+  selector: { app: api }
+  ports:
+  - { name: http, port: 8000, targetPort: http }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: api }
+  minReplicas: 1
+  maxReplicas: 3
+  metrics:
+  - type: Resource
+    resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } }

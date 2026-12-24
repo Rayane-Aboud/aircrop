@@ -160,3 +160,68 @@ class DatabaseUrlTests(SimpleTestCase):
     def test_unknown_scheme_is_rejected(self):
         with self.assertRaises(ValueError):
             _database_from_url('mysql://x/y')
+
+
+class JobDispatchTests(TestCase):
+    """api/jobs.py sends work to Celery when a broker is set, else a thread."""
+
+    def test_without_broker_runs_on_a_thread(self):
+        from unittest import mock
+
+        from api import jobs
+
+        with self.settings(CELERY_BROKER_URL=''), \
+                mock.patch('api.pipeline.process_analysis') as process:
+            jobs.submit_analysis('abc')
+            # The thread runs immediately; give it a moment to call through.
+            for _ in range(50):
+                if process.called:
+                    break
+                import time
+                time.sleep(0.01)
+        process.assert_called_once_with('abc')
+
+    def test_with_broker_enqueues_the_ml_stage(self):
+        from unittest import mock
+
+        from api import jobs
+
+        with self.settings(CELERY_BROKER_URL='redis://broker:6379/0'), \
+                mock.patch('api.tasks.detect_analysis.delay') as delay:
+            jobs.submit_analysis('abc')
+        delay.assert_called_once_with('abc')
+
+    def test_ml_stage_is_routed_to_the_ml_queue(self):
+        from django.conf import settings
+
+        self.assertEqual(
+            settings.CELERY_TASK_ROUTES['api.tasks.detect_analysis'], {'queue': 'ml'}
+        )
+
+
+class PipelineStageTests(_People):
+    def test_detect_then_enrich_marks_done(self):
+        from unittest import mock
+
+        from api import pipeline
+
+        analysis = analyses.create(image='x.jpg', land=self.land)
+        with mock.patch('api.pipeline._analyze_survey_image',
+                        return_value=([{'class_name': 'healthy', 'confidence': 0.9}], False)), \
+                mock.patch('api.pipeline._attach_weather'), \
+                mock.patch('api.pipeline._attach_llm_report'), \
+                mock.patch('api.pipeline._attach_pdf'):
+            self.assertTrue(pipeline.detect(analysis.id))
+            analysis.refresh_from_db()
+            self.assertEqual(analysis.status, ImageAnalysis.Status.PROCESSING)
+            self.assertEqual(analysis.crop_health['status'], 'healthy')
+
+            pipeline.enrich(analysis.id)
+        analysis.refresh_from_db()
+        self.assertEqual(analysis.status, ImageAnalysis.Status.DONE)
+
+
+class HealthTests(TestCase):
+    def test_probes(self):
+        self.assertEqual(self.client.get('/api/healthz').json(), {'status': 'ok'})
+        self.assertEqual(self.client.get('/api/readyz').json(), {'status': 'ok'})

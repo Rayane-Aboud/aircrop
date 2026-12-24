@@ -1,9 +1,9 @@
 import logging
-import threading
 from datetime import datetime
 from pathlib import Path
 
-from django.http import FileResponse, HttpResponse, StreamingHttpResponse
+from django.db import connection
+from django.http import FileResponse, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from django.views.decorators.http import require_GET
@@ -15,7 +15,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import IsAgronomistOrSuperAdmin
 
-from . import exif, orthomosaic, pipeline, weather, webodm
+from . import exif, jobs, orthomosaic, weather, webodm
 from .models import ImageAnalysis, OrthomosaicTask
 from .repositories import analyses, lands
 from .repositories import orthomosaics as orthomosaic_runs  # `orthomosaics` is a view below
@@ -194,10 +194,8 @@ def analyze_image(request):
         ),
     )
 
-    thread = threading.Thread(
-        target=pipeline.process_analysis, args=(analysis.id,), daemon=True
-    )
-    thread.start()
+    # YOLO + enrichment run on the workers (or a thread when no queue is set).
+    jobs.submit_analysis(analysis.id)
 
     return Response(_analysis_payload(analysis), status=status.HTTP_202_ACCEPTED)
 
@@ -473,3 +471,22 @@ def sample_image(request, sample_id):
         if p.stem == sample_id:
             return FileResponse(open(p, 'rb'), content_type='image/jpeg')
     return Response({'error': 'Not found'}, status=status.HTTP_404_NOT_FOUND)
+
+
+# --------------------------------------------------------------------------
+# Health probes (k3s liveness/readiness). Plain Django views: no auth, no DRF.
+# --------------------------------------------------------------------------
+@require_GET
+def healthz(request):
+    """Liveness: the process answers. Never touches the database."""
+    return JsonResponse({'status': 'ok'})
+
+
+@require_GET
+def readyz(request):
+    """Readiness: the database is reachable, so the pod can take traffic."""
+    try:
+        connection.ensure_connection()
+    except Exception as exc:  # noqa: BLE001
+        return JsonResponse({'status': 'unavailable', 'error': str(exc)}, status=503)
+    return JsonResponse({'status': 'ok'})

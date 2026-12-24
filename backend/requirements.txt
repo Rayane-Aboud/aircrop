@@ -5,7 +5,7 @@ djangorestframework==3.15.2
 djangorestframework-simplejwt==5.3.1
 PyJWT==2.9.0
 gunicorn==26.0.0
-packaging==26.2
+packaging==26.3
 Pillow==11.1.0
 psycopg2-binary==2.9.12
 sqlparse==0.5.5
@@ -17,6 +17,8 @@ requests==2.34.2
 # PDF report generation (api/report_pdf.py)
 reportlab==4.2.5
 
-# Crop-health YOLO model (api/ml.py). Pinned to the version the
-# checkpoint (api/ml_models/crop_health/best.pt) was trained/exported with.
-ultralytics==8.3.203
+# Job queue (config/celery.py): API, worker and scheduler containers.
+celery[redis]==5.7.0
+
+# Prometheus metrics at /metrics (API only, see gunicorn.conf.py).
+django-prometheus==2.5.0

@@ -1,0 +1,36 @@
+# What Prometheus scrapes in the Aircrop namespaces (staging and production).
+# Cluster, node and container metrics come with kube-prometheus-stack.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: aircrop-api
+spec:
+  namespaceSelector: { any: true }
+  selector:
+    matchLabels: { app: api, app.kubernetes.io/part-of: aircrop }
+  endpoints:
+  - { port: http, path: /metrics, interval: 15s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: aircrop-celery
+spec:
+  namespaceSelector: { any: true }
+  selector:
+    matchLabels: { app: flower, app.kubernetes.io/part-of: aircrop }
+  endpoints:
+  - { port: http, path: /metrics, interval: 15s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: aircrop-data
+spec:
+  namespaceSelector: { any: true }
+  selector:
+    matchExpressions:
+    - { key: app, operator: In, values: [redis, postgres] }
+    - { key: app.kubernetes.io/part-of, operator: In, values: [aircrop] }
+  endpoints:
+  - { port: metrics, interval: 30s }

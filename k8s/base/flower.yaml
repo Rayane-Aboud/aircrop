@@ -1,0 +1,37 @@
+# Flower: Celery monitoring. Its /metrics feed Prometheus (tasks by name and
+# state, runtimes, workers online). The UI is internal: reach it with
+#   kubectl port-forward svc/flower-service 5555
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: flower
+  labels: { app: flower }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: flower }
+  template:
+    metadata:
+      labels: { app: flower }
+    spec:
+      containers:
+      - name: flower
+        image: mher/flower:2.2.0
+        env:
+        - name: CELERY_BROKER_URL
+          valueFrom: { configMapKeyRef: { name: backend-config, key: CELERY_BROKER_URL } }
+        ports:
+        - { name: http, containerPort: 5555 }
+        resources:
+          requests: { cpu: 50m, memory: 128Mi }
+          limits: { cpu: 300m, memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: flower-service
+  labels: { app: flower }
+spec:
+  selector: { app: flower }
+  ports:
+  - { name: http, port: 5555, targetPort: http }

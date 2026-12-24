@@ -1,0 +1,41 @@
+# Sized for a single-node k3s VPS.
+prometheus:
+  prometheusSpec:
+    retention: 30d
+    # Pick up ServiceMonitors / PrometheusRules from any namespace and release.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: { requests: { storage: 20Gi } }
+
+grafana:
+  adminPassword: change-me      # or grafana.admin.existingSecret
+  # Dashboards from ConfigMaps labelled grafana_dashboard=1 (ours included).
+  sidecar:
+    dashboards: { enabled: true, label: grafana_dashboard, folderAnnotation: grafana_folder,
+                  provider: { foldersFromFilesStructure: true } }
+  additionalDataSources:
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki-gateway.monitoring.svc.cluster.local
+  # The chart's own Prometheus datasource has uid "prometheus", which the
+  # dashboard JSON refers to.
+  persistence: { enabled: true, size: 2Gi }
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 64Mi }
+
+# k3s bundles these into the server process; scraping them separately fails.
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+kubeEtcd: { enabled: false }

@@ -1,0 +1,8 @@
+# Image for the worker-ml container only (Dockerfile target "ml"): the base
+# set plus PyTorch/YOLO. Torch itself is installed from the CPU wheel index
+# in the Dockerfile, before this file.
+-r requirements.txt
+
+# Crop-health YOLO model (api/ml.py). Pinned to the version the checkpoint
+# (api/ml_models/crop_health/best.pt) was trained/exported with.
+ultralytics==8.3.203

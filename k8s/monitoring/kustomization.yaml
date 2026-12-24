@@ -1,0 +1,17 @@
+# Aircrop's monitoring objects; applied by install.sh after the Helm charts
+# (it needs their CRDs). prometheusrule.yaml and the dashboard ConfigMap are
+# generated from monitoring/ by monitoring/sync_k8s.py: edit those, not these.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+- servicemonitors.yaml
+- prometheusrule.yaml
+configMapGenerator:
+- name: aircrop-dashboards
+  files:
+  - aircrop-overview.json
+  options:
+    disableNameSuffixHash: true
+    labels: { grafana_dashboard: "1" }
+    annotations: { grafana_folder: Aircrop }

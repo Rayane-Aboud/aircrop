@@ -1,0 +1,205 @@
+# Aircrop: the full service set on one machine. Used for local development
+# and for the field laptop (edge node). The cloud runs the same containers on
+# k3s (k8s/).
+#
+#   docker compose up -d --build
+#   open http://localhost:8080
+#
+# Orthomosaics need WebODM, which runs as its own stack: scripts/webodm.sh up
+# (it writes WEBODM_* into backend/.env, read below).
+
+x-backend: &backend
+  image: ghcr.io/rayane-aboud/aircrop-backend:dev
+  build: { context: ./backend, target: app }
+  env_file:
+    - path: ./backend/.env
+      required: false
+  environment: &backend-env
+    DATABASE_URL: postgres://aircrop:aircrop@postgres:5432/aircrop
+    CELERY_BROKER_URL: redis://redis:6379/0
+    DJANGO_DEBUG: ${DJANGO_DEBUG:-0}
+    SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
+    # api: Prometheus scrapes http://api:8000/metrics
+    ALLOWED_HOSTS: api,backend-service,localhost
+  volumes:
+    - media:/app/media
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+  restart: unless-stopped
+
+services:
+  frontend:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api]
+    restart: unless-stopped
+
+  # One-shot: apply migrations before the API and workers start.
+  migrate:
+    <<: *backend
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
+
+  api:
+    <<: *backend
+    # nginx in the frontend container proxies to http://backend-service:8000.
+    networks:
+      default:
+        aliases: [backend-service]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/readyz')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "config", "worker", "-Q", "default", "--concurrency", "4", "-E", "--loglevel", "info"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker-ml:
+    <<: *backend
+    image: ghcr.io/rayane-aboud/aircrop-ml:dev
+    build: { context: ./backend, target: ml }
+    command: ["celery", "-A", "config", "worker", "-Q", "ml", "--concurrency", "1", "-E", "--loglevel", "info"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  scheduler:
+    <<: *backend
+    command: ["celery", "-A", "config", "beat", "--loglevel", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    volumes: []
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: aircrop
+      POSTGRES_USER: aircrop
+      POSTGRES_PASSWORD: aircrop
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "aircrop", "-d", "aircrop"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ------------------------------------------------------------ monitoring
+  # Everything below starts only with the profile:
+  #   docker compose --profile monitoring up -d
+  # Grafana: http://localhost:3001 (admin / $GRAFANA_PASSWORD, default "admin")
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: [monitoring]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules.yml:/etc/prometheus/rules.yml:ro
+      - prometheus:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: [monitoring]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/aircrop-overview.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:3001:3000"]
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.11
+    profiles: [monitoring]
+    volumes:
+      - loki:/loki
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    profiles: [monitoring]
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy"]
+    volumes:
+      - ./monitoring/alloy.config:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+
+  flower:
+    image: mher/flower:2.2.0
+    profiles: [monitoring]
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      FLOWER_UNAUTHENTICATED_API: "false"
+    ports: ["127.0.0.1:5555:5555"]
+    depends_on:
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.100.0
+    profiles: [monitoring]
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      # Celery keeps each queue as a Redis list named after it.
+      REDIS_EXPORTER_CHECK_SINGLE_KEYS: db0=ml,db0=default
+    restart: unless-stopped
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    profiles: [monitoring]
+    environment:
+      DATA_SOURCE_NAME: postgresql://aircrop:aircrop@postgres:5432/aircrop?sslmode=disable
+    restart: unless-stopped
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    profiles: [monitoring]
+    privileged: true
+    devices: ["/dev/kmsg"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    profiles: [monitoring]
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    restart: unless-stopped
+
+volumes:
+  media:
+  pgdata:
+  redisdata:
+  prometheus:
+  grafana:
+  loki:
