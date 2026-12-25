@@ -2,19 +2,22 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import type { Role } from './api'
 import { useAuth } from './auth'
 import Layout from './components/Layout'
-import Agronomists from './pages/Agronomists'
 import Fleet from './pages/Fleet'
+import Guide from './pages/Guide'
 import LandDetail from './pages/LandDetail'
 import Login from './pages/Login'
+import Overview from './pages/Overview'
 import ProjectDetail from './pages/ProjectDetail'
 import Projects from './pages/Projects'
 import Reports from './pages/Reports'
+import Team from './pages/Team'
 
 // Where each role lands after login.
 const HOME: Record<Role, string> = {
-  super_admin: '/agronomists',
-  agronomist: '/projects',
+  super_admin: '/overview',
+  agronomist: '/overview',
   farmer: '/reports',
+  operator: '/fleet',
 }
 
 function App() {
@@ -39,7 +42,11 @@ function App() {
     <Routes>
       <Route element={<Layout />}>
         {/* Shared */}
-        <Route path="/reports" element={<Reports />} />
+        <Route path="/guide" element={<Guide />} />
+        {user.role !== 'operator' && <Route path="/reports" element={<Reports />} />}
+        {(user.role === 'agronomist' || user.role === 'super_admin') && (
+          <Route path="/overview" element={<Overview />} />
+        )}
 
         {/* Agronomist — projects (farmers) → lands → analysis */}
         {user.role === 'agronomist' && (
@@ -50,11 +57,11 @@ function App() {
           </>
         )}
 
-        {/* Drones: agronomists and super admins */}
+        {/* Drones: agronomists, flight operators and super admins */}
         {user.role !== 'farmer' && <Route path="/fleet" element={<Fleet />} />}
 
         {/* Super admin */}
-        {user.role === 'super_admin' && <Route path="/agronomists" element={<Agronomists />} />}
+        {user.role === 'super_admin' && <Route path="/team" element={<Team />} />}
 
         {/* Anything else → the role's home. */}
         <Route path="*" element={<Navigate to={home} replace />} />

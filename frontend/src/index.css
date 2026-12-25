@@ -49,6 +49,11 @@
 
   /* Map overlays stay readable on satellite imagery in both themes. */
   --map-line: #7DB86A;
+
+  /* Chart verdict colours: Okabe-Ito, validated for CVD (dataviz validator). */
+  --chart-healthy:  #009E73;
+  --chart-stressed: #E69F00;
+  --chart-none:     #BAB8AF;
 }
 
 :root[data-theme='dark'] {
@@ -85,6 +90,10 @@
   --on-danger-dim: #E2675D;
 
   --map-line: #7DB86A;
+
+  --chart-healthy:  #009E73;
+  --chart-stressed: #CF8A12;
+  --chart-none:     #4C4D47;
 }
 
 /* Aliases for the names the pages already use. */

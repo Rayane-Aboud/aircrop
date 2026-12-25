@@ -47,6 +47,7 @@ urlpatterns = [
     path('fleet/vehicles/<str:vehicle_id>/command/', fleet_views.vehicle_command, name='fleet-command'),
     path('fleet/sim/spawn/', fleet_views.sim_spawn, name='fleet-sim-spawn'),
     path('fleet/sim/clear/', fleet_views.sim_clear, name='fleet-sim-clear'),
+    path('fleet/sim/faults/', fleet_views.sim_faults, name='fleet-sim-faults'),
     path('weather/', views.weather_now, name='weather-now'),
     path('healthz', views.healthz, name='healthz'),
     path('readyz', views.readyz, name='readyz'),

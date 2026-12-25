@@ -27,7 +27,7 @@ User = get_user_model()
 
 
 class Command(BaseCommand):
-    help = 'Seed a demo super admin, agronomist, farmer and a land.'
+    help = 'Seed a demo super admin, agronomist, farmer, flight operator and a land.'
 
     def handle(self, *args, **options):
         admin, _ = self._ensure_user(
@@ -41,6 +41,10 @@ class Command(BaseCommand):
         farmer, _ = self._ensure_user(
             'farmer', 'farmer12345', Role.FARMER,
             first_name='Karim', last_name='Haddad', managed_by=agro,
+        )
+        self._ensure_user(
+            'pilot', 'pilot12345', Role.OPERATOR,
+            first_name='Yacine', last_name='Benali',
         )
 
         land, created = Land.objects.get_or_create(
@@ -62,6 +66,7 @@ class Command(BaseCommand):
         self.stdout.write('  super admin : admin / admin12345')
         self.stdout.write('  agronomist  : agro / agro12345')
         self.stdout.write('  farmer      : farmer / farmer12345')
+        self.stdout.write('  operator    : pilot / pilot12345')
         self.stdout.write(f'  land        : {land.name} ({"created" if created else "exists"})')
 
     def _ensure_user(self, username, password, role, managed_by=None, **fields):

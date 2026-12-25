@@ -216,3 +216,79 @@ class FleetApiTests(TestCase):
 
 
 assert EARTH_R  # imported for readers: the planner's metric frame
+
+
+class SimFaultTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user('root', password='x', role=Role.SUPER_ADMIN)
+        self.operator = User.objects.create_user('pilot', password='x', role=Role.OPERATOR)
+        self.agro = User.objects.create_user('agro', password='x', role=Role.AGRONOMIST)
+        self.farmer = User.objects.create_user('farm', password='x', role=Role.FARMER, managed_by=self.agro)
+        self.land = Land.objects.create(name='F', farmer=self.farmer, agronomist=self.agro,
+                                        boundary=FIELD, latitude=36.703, longitude=3.055)
+        self.redis = FakeRedis()
+        self.bus = FleetBus(self.redis)
+        patcher = mock.patch('api.fleet_views.get_bus', return_value=self.bus)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.redis.hset('fleet:registry', 'sim-1', json.dumps({'url': 'tcp:x', 'kind': 'sim'}))
+        self.redis.hset('fleet:registry', 'sim-2', json.dumps({'url': 'tcp:x', 'kind': 'sim'}))
+        self.redis.hset('fleet:registry', 'real-1', json.dumps({'url': 'serial:x', 'kind': 'real'}))
+        self.c = APIClient()
+        self.c.force_authenticate(self.operator)
+
+    def cmds(self, vid):
+        return [json.loads(x) for x in self.redis.lists.get(f'fleet:cmd:{vid}', [])]
+
+    def test_mapping_and_validation(self):
+        from api.sim_faults import to_params
+        params, norm = to_params({'wind_speed': 8, 'radio': 'lost', 'gps': 'weak'})
+        self.assertEqual(params, {'SIM_WIND_SPD': 8.0, 'SIM_RC_FAIL': 1,
+                                  'SIM_GPS1_ENABLE': 1, 'SIM_GPS1_NUMSATS': 5})
+        self.assertEqual(norm['radio'], 'lost')
+        self.assertTrue(all(k.startswith('SIM_') for k in to_params({'motor': 'failed'})[0]))
+        for bad in ({'wind_speed': 40}, {'radio': 'maybe'}, {'nope': 1}, {}, {'gusts': 'x'}):
+            with self.assertRaises(ValueError):
+                to_params(bad)
+
+    def test_defaults_to_every_simulated_drone_never_real(self):
+        r = self.c.post('/api/fleet/sim/faults/', {'faults': {'wind_speed': 6}}, format='json')
+        self.assertEqual(r.status_code, 202, r.content)
+        self.assertEqual(sorted(r.json()['vehicles']), ['sim-1', 'sim-2'])
+        self.assertEqual(self.cmds('sim-1')[-1]['params'], {'SIM_WIND_SPD': 6.0})
+        self.assertEqual(self.cmds('real-1'), [])
+
+    def test_real_drone_refused(self):
+        r = self.c.post('/api/fleet/sim/faults/', {'vehicles': ['real-1'], 'faults': {'radio': 'lost'}}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.cmds('real-1'), [])
+
+    def test_reset_restores_defaults(self):
+        r = self.c.post('/api/fleet/sim/faults/', {'vehicles': ['sim-2'], 'reset': True}, format='json')
+        self.assertEqual(r.status_code, 202)
+        cmd = self.cmds('sim-2')[-1]
+        self.assertTrue(cmd['reset'])
+        self.assertEqual(cmd['params']['SIM_RC_FAIL'], 0)
+        self.assertEqual(cmd['params']['SIM_GPS1_ENABLE'], 1)
+
+    def test_operator_flies_any_field_but_sees_no_reports(self):
+        self.assertEqual(self.c.get('/api/fleet/').status_code, 200)
+        lands = self.c.get('/api/lands/').json()['results']
+        self.assertEqual([l['name'] for l in lands], ['F'])
+        r = self.c.post('/api/fleet/plan/', {'land': str(self.land.id), 'drones': 1}, format='json')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.c.get('/api/reports/').json()['results'], [])
+        self.assertEqual(self.c.patch(f'/api/lands/{self.land.id}/', {'name': 'x'}, format='json').status_code, 403)
+        self.assertEqual(self.c.get('/api/users/').status_code, 403)
+
+    def test_farmer_cannot_inject(self):
+        c = APIClient()
+        c.force_authenticate(self.farmer)
+        self.assertEqual(c.post('/api/fleet/sim/faults/', {'reset': True}, format='json').status_code, 403)
+
+    def test_admin_creates_operator(self):
+        c = APIClient()
+        c.force_authenticate(self.admin)
+        r = c.post('/api/users/', {'username': 'op2', 'password': 'pass12345', 'role': 'operator'}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(User.objects.get(username='op2').role, Role.OPERATOR)

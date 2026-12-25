@@ -23,18 +23,28 @@ interface NavItem {
   key?: string // single-key shortcut shown in the palette
 }
 
+const GUIDE: NavItem = { to: '/guide', label: 'Guide', icon: 'info', key: 'G' }
+
 const NAV: Record<Role, NavItem[]> = {
   super_admin: [
-    { to: '/agronomists', label: 'Agronomists', icon: 'users', key: 'A' },
+    { to: '/overview', label: 'Overview', icon: 'analytics', key: 'O' },
+    { to: '/team', label: 'Team', icon: 'users', key: 'U' },
     { to: '/fleet', label: 'Fleet', icon: 'drone', key: 'F' },
     { to: '/reports', label: 'All reports', icon: 'report', key: 'R' },
+    GUIDE,
   ],
   agronomist: [
+    { to: '/overview', label: 'Overview', icon: 'analytics', key: 'O' },
     { to: '/projects', label: 'Projects', icon: 'projects', key: 'P' },
     { to: '/fleet', label: 'Fleet', icon: 'drone', key: 'F' },
     { to: '/reports', label: 'Reports', icon: 'report', key: 'R' },
+    GUIDE,
   ],
-  farmer: [{ to: '/reports', label: 'My reports', icon: 'report', key: 'R' }],
+  operator: [
+    { to: '/fleet', label: 'Fleet', icon: 'drone', key: 'F' },
+    GUIDE,
+  ],
+  farmer: [{ to: '/reports', label: 'My reports', icon: 'report', key: 'R' }, GUIDE],
 }
 
 // ------------------------------------------------------------- shell
@@ -108,7 +118,7 @@ function Rail({ items }: { items: NavItem[] }) {
       >
         <Icon name="mark" />
       </Link>
-      {items.map((item) => (
+      {items.filter((i) => i.to !== '/guide').map((item) => (
         <NavLink
           key={item.to}
           to={item.to}
@@ -125,6 +135,15 @@ function Rail({ items }: { items: NavItem[] }) {
         </NavLink>
       ))}
       <div className="flex-1" />
+      <NavLink
+        to="/guide"
+        title="Guide"
+        aria-label="Guide"
+        className="btn-icon h-8! w-8!"
+        style={({ isActive }) => (isActive ? { background: 'var(--green-dim)', color: 'var(--on-green-dim)' } : undefined)}
+      >
+        <Icon name="info" />
+      </NavLink>
       <button
         type="button"
         onClick={toggle}

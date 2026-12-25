@@ -56,6 +56,10 @@ class FleetBus:
     def exists(self, vehicle_id):
         return bool(self.r.hexists(REGISTRY, vehicle_id))
 
+    def kinds(self):
+        """vehicle id -> "sim" | "real" for every registered vehicle."""
+        return {k: json.loads(v).get("kind", "real") for k, v in self.r.hgetall(REGISTRY).items()}
+
     def sim_pods(self):
         now = time.time()
         pods = []

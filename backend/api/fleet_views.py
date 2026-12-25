@@ -8,8 +8,11 @@ Fleet API: live drone state, survey planning and launch, simulation.
   POST /api/fleet/vehicles/<id>/command/   {"type": "rtl" | "land"}
   POST /api/fleet/sim/spawn/            {"land": id, "count": n, "speedup": 1}
   POST /api/fleet/sim/clear/
+  POST /api/fleet/sim/faults/           {"vehicles": [ids] (default: all simulated),
+                                         "faults": {"wind_speed": 8, "radio": "lost", ...}}
+                                        or {"reset": true} to clear every fault
 
-Agronomists and super admins only. Vehicles are shared by every operator
+Agronomists, flight operators and super admins. Vehicles are shared by every operator
 for now; per-organisation fleets come with the organisation model.
 """
 
@@ -17,11 +20,12 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from accounts.permissions import IsAgronomistOrSuperAdmin
+from accounts.permissions import IsFleetUser
 
 from .flight_planning import SurveyParams, plan_survey
 from .fleet_bus import get_bus
 from .repositories import flight_missions, lands
+from .sim_faults import DEFAULTS, to_params
 
 NOT_ENABLED = Response({'enabled': False, 'error': 'The fleet service is not enabled.'},
                        status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -66,7 +70,7 @@ def _mission_json(m):
 
 
 @api_view(['GET'])
-@permission_classes([IsAgronomistOrSuperAdmin])
+@permission_classes([IsFleetUser])
 def fleet_state(request):
     bus = get_bus()
     if bus is None:
@@ -75,7 +79,7 @@ def fleet_state(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAgronomistOrSuperAdmin])
+@permission_classes([IsFleetUser])
 def plan(request):
     land, err = _land(request)
     if err:
@@ -88,7 +92,7 @@ def plan(request):
 
 
 @api_view(['GET', 'POST'])
-@permission_classes([IsAgronomistOrSuperAdmin])
+@permission_classes([IsFleetUser])
 def missions(request):
     if request.method == 'GET':
         qs = flight_missions.for_user(request.user, request.query_params.get('land'))[:20]
@@ -126,7 +130,7 @@ def missions(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAgronomistOrSuperAdmin])
+@permission_classes([IsFleetUser])
 def vehicle_command(request, vehicle_id):
     bus = get_bus()
     if bus is None:
@@ -141,7 +145,7 @@ def vehicle_command(request, vehicle_id):
 
 
 @api_view(['POST'])
-@permission_classes([IsAgronomistOrSuperAdmin])
+@permission_classes([IsFleetUser])
 def sim_spawn(request):
     bus = get_bus()
     if bus is None:
@@ -168,13 +172,43 @@ def sim_spawn(request):
 
 
 @api_view(['POST'])
-@permission_classes([IsAgronomistOrSuperAdmin])
+@permission_classes([IsFleetUser])
 def sim_clear(request):
     bus = get_bus()
     if bus is None:
         return NOT_ENABLED
     bus.clear_sim()
     return Response({'cleared': True}, status=status.HTTP_202_ACCEPTED)
+
+
+@api_view(['POST'])
+@permission_classes([IsFleetUser])
+def sim_faults(request):
+    bus = get_bus()
+    if bus is None:
+        return NOT_ENABLED
+    reset = bool(request.data.get('reset'))
+    try:
+        params, normalised = to_params(DEFAULTS if reset else request.data.get('faults'))
+    except ValueError as exc:
+        return _bad(str(exc))
+
+    kinds = bus.kinds()
+    wanted = request.data.get('vehicles') or [v for v, k in kinds.items() if k == 'sim']
+    if not isinstance(wanted, list):
+        return _bad('"vehicles" must be a list of drone ids.')
+    unknown = [v for v in wanted if v not in kinds]
+    if unknown:
+        return Response({'error': f'Unknown drone: {unknown[0]}.'}, status=status.HTTP_404_NOT_FOUND)
+    real = [v for v in wanted if kinds[v] != 'sim']
+    if real:
+        return _bad('Faults can only be injected into simulated drones.')
+    if not wanted:
+        return _bad('No simulated drone is running.')
+
+    for vid in wanted:
+        bus.send(vid, {'type': 'set_params', 'params': params, 'faults': normalised, 'reset': reset})
+    return Response({'vehicles': wanted, 'faults': normalised}, status=status.HTTP_202_ACCEPTED)
 
 
 def _launch_point(land):

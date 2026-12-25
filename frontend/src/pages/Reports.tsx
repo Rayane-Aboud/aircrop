@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { downloadReportPdf, listReports } from '../api'
 import type { ReportRow } from '../api'
 import { useAuth } from '../auth'
@@ -35,6 +36,8 @@ export default function Reports() {
       .finally(() => setLoading(false))
   }, [])
 
+  const [params, setParams] = useSearchParams()
+  const month = params.get('month') // YYYY-MM, set by the Overview chart
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const isFarmer = user?.role === 'farmer'
@@ -43,9 +46,12 @@ export default function Reports() {
   const shown = useMemo(
     () =>
       rows.filter(
-        (r) => matches(r, filter) && (!q || (r.land_name ?? '').toLowerCase().includes(q.toLowerCase())),
+        (r) =>
+          matches(r, filter) &&
+          (!month || r.created_at.slice(0, 7) === month) &&
+          (!q || (r.land_name ?? '').toLowerCase().includes(q.toLowerCase())),
       ),
-    [rows, filter, q],
+    [rows, filter, q, month],
   )
   const counts = useMemo(() => {
     const c = {} as Record<Filter, number>
@@ -98,6 +104,14 @@ export default function Reports() {
               </button>
             ))}
           </div>
+          {month && (
+            <span className="pill pill-select">
+              {new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`))}
+              <button type="button" aria-label="Clear month filter" onClick={() => setParams({})}>
+                <Icon name="close" size={10} />
+              </button>
+            </span>
+          )}
           <div className="flex-1" />
           <span className="num text-[12px]" style={{ color: 'var(--faint)' }}>
             {shown.length} of {rows.length}

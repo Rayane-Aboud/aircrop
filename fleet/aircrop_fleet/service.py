@@ -63,6 +63,7 @@ class VehicleWorker(threading.Thread):
         self.pending = None      # survey waiting for the vehicle to be ready
         self.mission_id = None
         self.error = ""
+        self.faults = {}         # active simulation faults (simulated drones only)
         self._last_state = self._last_trail = 0.0
 
     # -- loop -------------------------------------------------------------
@@ -113,6 +114,8 @@ class VehicleWorker(threading.Thread):
             elif cmd.get("type") == "land":
                 self.pending = None
                 self._safe(self.link.land)
+            elif cmd.get("type") == "set_params":
+                self._set_params(cmd)
         t = self.link.telemetry
         if self.pending and t.ready and not t.armed:
             cmd, self.pending = self.pending, None
@@ -122,6 +125,20 @@ class VehicleWorker(threading.Thread):
             self.mission_id = cmd.get("mission_id")
             if self._safe(lambda: self.link.upload_mission(items)):
                 self._safe(self.link.start_mission)
+
+    def _set_params(self, cmd):
+        """Simulation faults. Never for a real drone, never a non-SIM_ parameter."""
+        if self.kind != "sim":
+            log.warning("%s: refused set_params on a real drone", self.vid)
+            return
+        params = {k: v for k, v in (cmd.get("params") or {}).items() if k.startswith("SIM_")}
+        for name, value in params.items():
+            if not self._safe(lambda n=name, v=value: self.link.set_param(n, v)):
+                return
+        if cmd.get("reset"):
+            self.faults = {}
+        else:
+            self.faults.update(cmd.get("faults") or {})
 
     def _safe(self, fn):
         try:
@@ -142,6 +159,7 @@ class VehicleWorker(threading.Thread):
         state = {"id": self.vid, "kind": self.kind, "label": self.info.get("label", self.vid),
                  "phase": phase(t, self.error) if t else "offline", "error": self.error,
                  "mission_id": self.mission_id, "pending_mission": bool(self.pending),
+                 "faults": self.faults,
                  "updated": time.time()}
         if t:
             state.update(t.as_dict())

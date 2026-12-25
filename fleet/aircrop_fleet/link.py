@@ -50,7 +50,7 @@ class Telemetry:
     photos: int = 0
     last_text: str = ""
     prearm_reason: str = ""
-    messages: list = field(default_factory=list)  # recent status texts
+    messages: list = field(default_factory=list)  # recent status texts: [epoch_s, text]
 
     @property
     def ready(self) -> bool:
@@ -98,6 +98,9 @@ class VehicleLink(abc.ABC):
 
     @abc.abstractmethod
     def land(self) -> None: ...
+
+    @abc.abstractmethod
+    def set_param(self, name: str, value: float) -> None: ...
 
 
 class MavlinkLink(VehicleLink):
@@ -193,7 +196,7 @@ class MavlinkLink(VehicleLink):
             t.last_text = text
             if text.startswith("PreArm:"):
                 t.prearm_reason = text[len("PreArm:"):].strip()
-            t.messages = (t.messages + [text])[-8:]
+            t.messages = (t.messages + [[round(time.time(), 1), text]])[-20:]
         return None
 
     # -- commands ---------------------------------------------------------
@@ -242,6 +245,12 @@ class MavlinkLink(VehicleLink):
 
     def land(self):
         self._set_mode("LAND")
+
+    def set_param(self, name, value):
+        # ArduPilot converts REAL32 to the parameter's own type.
+        self.conn.mav.param_set_send(self.conn.target_system, self.conn.target_component,
+                                     name.encode(), float(value),
+                                     self.mavutil.mavlink.MAV_PARAM_TYPE_REAL32)
 
 
 def link_for(url: str) -> VehicleLink:

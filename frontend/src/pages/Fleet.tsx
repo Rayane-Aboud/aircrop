@@ -12,9 +12,12 @@ import {
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
+  SIM_FAULT_DEFAULTS,
   clearSimulated,
   commandVehicle,
   getFleet,
+  injectFaults,
+  resetFaults,
   launchSurvey,
   listFlightMissions,
   listLands,
@@ -22,7 +25,9 @@ import {
   spawnSimulated,
 } from '../api'
 import Icon from '../components/Icon'
-import type { FleetState, FlightMission, Land, SurveyPlan, Vehicle, VehiclePhase } from '../api'
+import type { FleetState, FlightMission, Land, SimFaults, SurveyPlan, Vehicle, VehiclePhase } from '../api'
+import { useSearchParams } from 'react-router-dom'
+import { PageHeader } from '../components/Layout'
 
 const ESRI_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
@@ -91,6 +96,10 @@ export default function Fleet() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const [params, setParams] = useSearchParams()
+  const tab: 'mission' | 'sim' = params.get('tab') === 'sim' ? 'sim' : 'mission'
+  const setTab = (t: 'mission' | 'sim') => setParams(t === 'sim' ? { tab: 'sim' } : {}, { replace: true })
 
   // simulation
   const [simCount, setSimCount] = useState(4)
@@ -204,24 +213,19 @@ export default function Fleet() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <p className="eyebrow">Operations</p>
-        <h1 className="text-[18px] font-semibold" style={{ color: 'var(--text)' }}>
-          Fleet
-        </h1>
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>
-          Plan a survey over a field and fly it with several drones in parallel. Simulated drones run
-          the real ArduPilot firmware, so the same flights work with real drones.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Operations"
+        title="Fleet"
+        description="Plan a survey over a field and fly it with several drones in parallel. Simulated drones run the real ArduPilot firmware, so the same flights and failsafes work with real drones."
+      />
 
       {fleet && !fleet.enabled && (
         <div className="panel p-4 text-sm" style={{ color: 'var(--warn)' }}>
           The fleet service is not enabled on this server (FLEET_REDIS_URL is not set).
         </div>
       )}
-      {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
-      {notice && <p style={{ color: 'var(--green-hi)' }}>{notice}</p>}
+      {error && <p className="alert alert-danger"><Icon name="alert" size={14} /> {error}</p>}
+      {notice && <p className="alert" style={{ color: 'var(--on-green-dim)', background: 'var(--green-dim)' }}><Icon name="check" size={14} /> {notice}</p>}
 
       <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
         {/* ------------------------------------------------ controls */}
@@ -240,49 +244,69 @@ export default function Fleet() {
             </select>
           </div>
 
-          <div className="panel space-y-3 p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                Simulated drones
-              </p>
-              <span className="text-xs" style={{ color: 'var(--faint)' }}>
-                {fleet?.sim_pods.length
-                  ? `${fleet.sim_pods.reduce((a, p) => a + p.used, 0)}/${fleet.sim_pods.reduce((a, p) => a + p.capacity, 0)} slots · ${fleet.sim_pods.length} airfield${fleet.sim_pods.length > 1 ? 's' : ''}`
-                  : 'airfield not running'}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="field-label" htmlFor="simCount">
-                  Drones
-                </label>
-                <input id="simCount" type="number" min={1} max={50} className="input" value={simCount}
-                  onChange={(e) => setSimCount(Number(e.target.value))} />
-              </div>
-              <div>
-                <label className="field-label" htmlFor="speedup">
-                  Sim speed
-                </label>
-                <select id="speedup" className="input" value={speedup} onChange={(e) => setSpeedup(Number(e.target.value))}>
-                  <option value={1}>Real time</option>
-                  <option value={2}>2×</option>
-                  <option value={5}>5×</option>
-                </select>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <button type="button" className="btn-primary flex-1" disabled={busy || !landId}
-                onClick={() => run(() => spawnSimulated(landId, simCount, speedup),
-                  `Starting ${simCount} drone${simCount > 1 ? 's' : ''} next to the field. GPS lock takes about 40 s.`)}>
-                Spawn at this field
-              </button>
-              <button type="button" className="btn-ghost" disabled={busy}
-                onClick={() => run(clearSimulated, 'Simulated drones removed.')}>
-                Clear
-              </button>
-            </div>
+          <div className="tabs" role="tablist">
+            <button type="button" role="tab" className="tab flex items-center gap-1.5" data-active={tab === 'mission'}
+              aria-selected={tab === 'mission'} onClick={() => setTab('mission')}>
+              <Icon name="route" size={14} /> Mission
+            </button>
+            <button type="button" role="tab" className="tab flex items-center gap-1.5" data-active={tab === 'sim'}
+              aria-selected={tab === 'sim'} onClick={() => setTab('sim')}>
+              <Icon name="drone" size={14} /> Simulation
+              {vehicles.some((v) => v.kind === 'sim') && (
+                <span className="num text-[11px]" style={{ color: 'var(--faint)' }}>{vehicles.filter((v) => v.kind === 'sim').length}</span>
+              )}
+            </button>
           </div>
 
+          {tab === 'sim' && (
+            <>
+          <div className="panel space-y-3 p-4">
+              <div className="flex items-center justify-between">
+                <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                  Simulated drones
+                </p>
+                <span className="text-xs" style={{ color: 'var(--faint)' }}>
+                  {fleet?.sim_pods.length
+                    ? `${fleet.sim_pods.reduce((a, p) => a + p.used, 0)}/${fleet.sim_pods.reduce((a, p) => a + p.capacity, 0)} slots · ${fleet.sim_pods.length} airfield${fleet.sim_pods.length > 1 ? 's' : ''}`
+                    : 'airfield not running'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="field-label" htmlFor="simCount">
+                    Drones
+                  </label>
+                  <input id="simCount" type="number" min={1} max={50} className="input" value={simCount}
+                    onChange={(e) => setSimCount(Number(e.target.value))} />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="speedup">
+                    Sim speed
+                  </label>
+                  <select id="speedup" className="input" value={speedup} onChange={(e) => setSpeedup(Number(e.target.value))}>
+                    <option value={1}>Real time</option>
+                    <option value={2}>2×</option>
+                    <option value={5}>5×</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button type="button" className="btn-primary flex-1" disabled={busy || !landId}
+                  onClick={() => run(() => spawnSimulated(landId, simCount, speedup),
+                    `Starting ${simCount} drone${simCount > 1 ? 's' : ''} next to the field. GPS lock takes about 40 s.`)}>
+                  Spawn at this field
+                </button>
+                <button type="button" className="btn-ghost" disabled={busy}
+                  onClick={() => run(clearSimulated, 'Simulated drones removed.')}>
+                  Clear
+                </button>
+              </div>
+            </div>
+              <ScenarioPanel vehicles={vehicles.filter((v) => v.kind === 'sim')} colorOf={colorOf} busy={busy} run={run} />
+            </>
+          )}
+
+          {tab === 'mission' && (
           <div className="panel space-y-3 p-4">
             <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
               Survey mission
@@ -341,9 +365,10 @@ export default function Fleet() {
             </div>
             <button type="button" className="btn-primary w-full" disabled={busy || selected.length === 0 || !landId}
               onClick={launch}>
-              Launch survey with {selected.length || '…'} drone{selected.length === 1 ? '' : 's'}
+              {selected.length ? `Launch survey with ${selected.length} drone${selected.length === 1 ? '' : 's'}` : 'Select drones to launch'}
             </button>
           </div>
+          )}
         </div>
 
         {/* ------------------------------------------------ map + drones */}
@@ -392,6 +417,8 @@ export default function Fleet() {
                 onCommand={(type) => run(() => commandVehicle(v.id, type))} />
             ))}
           </div>
+
+          <FlightLog vehicles={vehicles} colorOf={colorOf} />
         </div>
       </div>
     </div>
@@ -407,7 +434,7 @@ function Slider(props: { label: string; unit: string; min: number; max: number; 
           {props.value} {props.unit}
         </span>
       </div>
-      <input type="range" className="w-full accent-emerald-600" min={props.min} max={props.max} value={props.value}
+      <input type="range" className="w-full" style={{ accentColor: 'var(--green)' }} min={props.min} max={props.max} value={props.value}
         aria-label={props.label} onChange={(e) => props.onChange(Number(e.target.value))} />
     </div>
   )
@@ -415,7 +442,7 @@ function Slider(props: { label: string; unit: string; min: number; max: number; 
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md px-2 py-1.5" style={{ background: 'var(--bg)' }}>
+    <div className="px-2 py-1.5" style={{ background: 'var(--inset)', border: '1px solid var(--border)', borderRadius: 2 }}>
       <p className="text-[10px] uppercase tracking-wide" style={{ color: 'var(--faint)' }}>
         {label}
       </p>
@@ -450,6 +477,7 @@ function VehicleCard({ v, color, inMission, onCommand }: {
         <span>{v.satellites ?? 0} sats</span>
         <span className="flex items-center gap-1" title="Photos taken">{v.photos ?? 0} <Icon name="camera" size={12} /></span>
       </div>
+      <FaultBadges faults={v.faults} />
       {battery != null && (
         <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--muted)' }}>
           <span className="w-24 shrink-0 whitespace-nowrap">Battery {battery}%</span>
@@ -489,5 +517,186 @@ function VehicleCard({ v, color, inMission, onCommand }: {
         </div>
       )}
     </div>
+  )
+}
+
+// ------------------------------------------------------------------ simulation scenarios
+
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+const compass = (deg: number) => COMPASS[Math.round(deg / 45) % 8]
+
+type Choice = { key: keyof SimFaults; label: string; options: { value: string; label: string }[]; effect: string }
+const CHOICES: Choice[] = [
+  { key: 'gps', label: 'GPS', options: [{ value: 'ok', label: 'OK' }, { value: 'weak', label: 'Weak (5 sats)' }, { value: 'lost', label: 'Lost' }],
+    effect: 'Lost: the EKF failsafe lands the drone where it is. Weak: pre-arm may refuse and the position wanders.' },
+  { key: 'radio', label: 'Radio link', options: [{ value: 'ok', label: 'OK' }, { value: 'lost', label: 'Lost' }],
+    effect: 'Radio failsafe: the drone returns home and lands.' },
+  { key: 'battery', label: 'Battery', options: [{ value: 'ok', label: 'OK' }, { value: 'low', label: 'Low' }, { value: 'critical', label: 'Critical' }],
+    effect: 'Low: the battery failsafe brings the drone home. Critical: it lands immediately, wherever it is.' },
+  { key: 'compass', label: 'Compass', options: [{ value: 'ok', label: 'OK' }, { value: 'failed', label: 'Failed' }],
+    effect: 'Pre-arm refuses to arm. In flight, watch the log for EKF and compass warnings.' },
+  { key: 'motor', label: 'Motor 1', options: [{ value: 'ok', label: 'OK' }, { value: 'failed', label: 'Failed' }],
+    effect: 'One motor stops. A quadcopter cannot stay up: expect a crash. Use it to rehearse the incident procedure.' },
+]
+
+const FAULT_LABEL: Record<string, (v: string | number) => string | null> = {
+  wind_speed: (v) => (Number(v) > 0 ? `wind ${v} m/s` : null),
+  gusts: (v) => (Number(v) > 0 ? `gusts ${v} m/s` : null),
+  gps: (v) => (v === 'ok' ? null : `GPS ${v}`),
+  radio: (v) => (v === 'ok' ? null : 'radio lost'),
+  battery: (v) => (v === 'ok' ? null : `battery ${v}`),
+  compass: (v) => (v === 'ok' ? null : 'compass failed'),
+  motor: (v) => (v === 'ok' ? null : 'motor failed'),
+}
+
+function FaultBadges({ faults }: { faults?: Partial<SimFaults> }) {
+  const labels = Object.entries(faults ?? {})
+    .map(([k, v]) => FAULT_LABEL[k]?.(v as string | number) ?? null)
+    .filter(Boolean)
+  if (!labels.length) return null
+  return (
+    <div className="flex flex-wrap gap-1">
+      {labels.map((l) => <span key={l} className="pill pill-warn">{l}</span>)}
+    </div>
+  )
+}
+
+function ScenarioPanel({ vehicles, colorOf, busy, run }: {
+  vehicles: Vehicle[]
+  colorOf: Record<string, string>
+  busy: boolean
+  run: (fn: () => Promise<unknown>, ok?: string) => Promise<void>
+}) {
+  const [targets, setTargets] = useState<string[]>([]) // empty = every simulated drone
+  const chosen = targets.filter((t) => vehicles.some((v) => v.id === t))
+  const scope = chosen.length ? chosen : undefined
+  const reference = vehicles.find((v) => (scope ? scope.includes(v.id) : true))
+  const current: SimFaults = { ...SIM_FAULT_DEFAULTS, ...(reference?.faults ?? {}) }
+
+  const [wind, setWind] = useState({ speed: current.wind_speed, dir: current.wind_dir, gusts: current.gusts })
+  const who = scope ? `${scope.length} drone${scope.length > 1 ? 's' : ''}` : 'every simulated drone'
+
+  if (vehicles.length === 0) {
+    return (
+      <div className="panel p-4 text-[13px]" style={{ color: 'var(--muted)' }}>
+        Spawn simulated drones above, then rehearse wind, GPS loss, radio loss, a failing battery or a motor
+        failure here. The drones react with ArduPilot's real failsafes.
+      </div>
+    )
+  }
+
+  return (
+    <div className="panel">
+      <div className="flex items-center justify-between px-4 py-2.5" style={{ borderBottom: '1px solid var(--border)' }}>
+        <p className="text-[13.5px] font-semibold">Scenario</p>
+        <button type="button" className="btn-ghost h-6! px-2! text-[12px]!" disabled={busy}
+          onClick={() => run(() => resetFaults(scope), `All faults cleared on ${who}.`)}>
+          Reset all
+        </button>
+      </div>
+
+      <div className="space-y-4 p-4">
+        <div>
+          <p className="field-label mb-1.5">Apply to</p>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" className="pill" onClick={() => setTargets([])}
+              style={!chosen.length ? { background: 'var(--select-dim)', color: 'var(--on-select-dim)', borderColor: 'var(--select)' } : undefined}>
+              All simulated
+            </button>
+            {vehicles.map((v) => {
+              const on = chosen.includes(v.id)
+              return (
+                <button key={v.id} type="button" className="pill"
+                  onClick={() => setTargets((t) => (on ? t.filter((x) => x !== v.id) : [...t.filter((x) => vehicles.some((w) => w.id === x)), v.id]))}
+                  style={on ? { background: 'var(--select-dim)', color: 'var(--on-select-dim)', borderColor: 'var(--select)' } : undefined}>
+                  <span style={{ color: colorOf[v.id] }}>●</span> {v.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <fieldset className="space-y-2">
+          <legend className="field-label mb-1">Wind</legend>
+          <Slider label="Speed" unit="m/s" min={0} max={15} value={wind.speed} onChange={(n) => setWind((w) => ({ ...w, speed: n }))} />
+          <Slider label={`From ${compass(wind.dir)}`} unit="°" min={0} max={359} value={wind.dir} onChange={(n) => setWind((w) => ({ ...w, dir: n }))} />
+          <Slider label="Gusts" unit="m/s" min={0} max={5} value={wind.gusts} onChange={(n) => setWind((w) => ({ ...w, gusts: n }))} />
+          <button type="button" className="btn-ghost w-full" disabled={busy}
+            onClick={() => run(() => injectFaults({ wind_speed: wind.speed, wind_dir: wind.dir, gusts: wind.gusts }, scope),
+              `Wind ${wind.speed} m/s from ${compass(wind.dir)} on ${who}.`)}>
+            Apply wind
+          </button>
+        </fieldset>
+
+        <div className="space-y-3">
+          <p className="field-label">Failures</p>
+          {CHOICES.map((c) => (
+            <div key={c.key}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px]">{c.label}</span>
+                <div className="flex" role="radiogroup" aria-label={c.label}>
+                  {c.options.map((o, i) => {
+                    const on = String(current[c.key]) === o.value
+                    const bad = o.value !== 'ok'
+                    return (
+                      <button key={o.value} type="button" role="radio" aria-checked={on} disabled={busy}
+                        onClick={() => run(() => injectFaults({ [c.key]: o.value } as Partial<SimFaults>, scope),
+                          `${c.label}: ${o.label.toLowerCase()} on ${who}.`)}
+                        className="h-6 px-2 text-[11.5px]"
+                        style={{
+                          border: '1px solid var(--border-strong)',
+                          marginLeft: i ? -1 : 0,
+                          borderRadius: i === 0 ? '2px 0 0 2px' : i === c.options.length - 1 ? '0 2px 2px 0' : 0,
+                          background: on ? (bad ? 'var(--warn-dim)' : 'var(--green-dim)') : 'var(--panel)',
+                          color: on ? (bad ? 'var(--on-warn-dim)' : 'var(--on-green-dim)') : 'var(--muted)',
+                          fontWeight: on ? 600 : 400,
+                        }}>
+                        {o.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+              <p className="mt-0.5 text-[11.5px]" style={{ color: 'var(--faint)' }}>{c.effect}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ flight log
+
+const CLOCK = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const ALARM = /fail|error|crash|lost|low|critical|prearm|bad|ekf|emergency/i
+
+function FlightLog({ vehicles, colorOf }: { vehicles: Vehicle[]; colorOf: Record<string, string> }) {
+  const lines = vehicles
+    .flatMap((v) => (v.messages ?? []).map(([t, text]) => ({ t, text, v })))
+    .sort((a, b) => b.t - a.t)
+    .slice(0, 60)
+  return (
+    <section className="panel">
+      <header className="flex items-center justify-between px-4 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
+        <p className="eyebrow">Flight log</p>
+        <span className="text-[11.5px]" style={{ color: 'var(--faint)' }}>Messages from the autopilots, newest first</span>
+      </header>
+      {lines.length === 0 ? (
+        <p className="px-4 py-3 text-[13px]" style={{ color: 'var(--muted)' }}>No message yet.</p>
+      ) : (
+        <ol className="mono max-h-56 overflow-y-auto py-1 text-[11.5px]">
+          {lines.map((l, i) => (
+            <li key={`${l.v.id}${l.t}${i}`} className="flex gap-3 px-4 py-0.5" style={ALARM.test(l.text) ? { color: 'var(--warn)' } : undefined}>
+              <span style={{ color: 'var(--faint)' }}>{CLOCK.format(new Date(l.t * 1000))}</span>
+              <span className="w-16 shrink-0 truncate" style={{ color: 'var(--muted)' }}>
+                <span style={{ color: colorOf[l.v.id] }}>●</span> {l.v.label}
+              </span>
+              <span className="min-w-0 flex-1 break-words">{l.text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   )
 }

@@ -24,7 +24,8 @@ class LandRepository(Repository):
     model = Land
 
     def for_user(self, user, farmer_id=None):
-        if user.is_super_admin:
+        if user.is_super_admin or user.is_operator:
+            # Operators fly over any field; writes stay agronomist/admin-only.
             qs = self.all()
         elif user.is_agronomist:
             qs = self.all().filter(agronomist=user)

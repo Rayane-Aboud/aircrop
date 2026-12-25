@@ -2,7 +2,7 @@ import unittest
 
 from aircrop_fleet import missions as M
 from aircrop_fleet.link import Telemetry
-from aircrop_fleet.service import phase
+from aircrop_fleet.service import VehicleWorker, phase
 
 
 class MissionTests(unittest.TestCase):
@@ -50,6 +50,34 @@ class PhaseTests(unittest.TestCase):
         self.assertEqual(phase(self.t(armed=True, mode="AUTO", mission_count=10, mission_seq=9), ""), "returning")
         self.assertEqual(phase(self.t(armed=True, mode="RTL"), ""), "returning")
         self.assertEqual(phase(self.t(armed=True, mode="LAND"), ""), "landing")
+
+
+class SetParamsTests(unittest.TestCase):
+    class Link:
+        def __init__(self):
+            self.sent = []
+
+        def set_param(self, name, value):
+            self.sent.append((name, value))
+
+    def worker(self, kind):
+        w = VehicleWorker("v1", {"url": "tcp:x", "kind": kind}, r=None)
+        w.link = self.Link()
+        return w
+
+    def test_simulated_drone_applies_only_sim_params(self):
+        w = self.worker("sim")
+        w._set_params({"params": {"SIM_RC_FAIL": 1, "ARMING_CHECK": 0}, "faults": {"radio": "lost"}})
+        self.assertEqual(w.link.sent, [("SIM_RC_FAIL", 1)])
+        self.assertEqual(w.faults, {"radio": "lost"})
+        w._set_params({"params": {"SIM_RC_FAIL": 0}, "reset": True})
+        self.assertEqual(w.faults, {})
+
+    def test_real_drone_never_receives_faults(self):
+        w = self.worker("real")
+        w._set_params({"params": {"SIM_RC_FAIL": 1}, "faults": {"radio": "lost"}})
+        self.assertEqual(w.link.sent, [])
+        self.assertEqual(w.faults, {})
 
 
 if __name__ == "__main__":

@@ -9,3 +9,9 @@ WPNAV_SPEED 800
 # A survey-class battery (~20 min of flight) instead of SITL's small default.
 BATT_CAPACITY 10000
 SIM_BATT_CAP_AH 10
+# Failsafes as a real survey drone should be set up, so simulation scenarios
+# rehearse the right reactions: low battery -> return home, critical -> land.
+BATT_LOW_VOLT 10.5
+BATT_CRT_VOLT 10.0
+BATT_FS_LOW_ACT 2
+BATT_FS_CRT_ACT 1

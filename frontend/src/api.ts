@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
-export type Role = 'super_admin' | 'agronomist' | 'farmer'
+export type Role = 'super_admin' | 'agronomist' | 'farmer' | 'operator'
 
 export interface User {
   id: number
@@ -266,6 +266,25 @@ async function jsonOrThrow<T>(res: Response, msg: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
+/**
+ * GET every page of a paginated list. DRF's `next` is an absolute URL; keep
+ * only the part after the API base so it goes through authFetch. Capped so a
+ * runaway list can't loop forever.
+ */
+async function listAll<T>(path: string, msg: string, maxPages = 50): Promise<T[]> {
+  const out: T[] = []
+  let next: string | null = path
+  for (let i = 0; next && i < maxPages; i++) {
+    const data: Paginated<T> = await jsonOrThrow<Paginated<T>>(await authFetch(next), msg)
+    out.push(...data.results)
+    if (!data.next) break
+    const u = new URL(data.next, window.location.origin)
+    const at = u.pathname.indexOf('/api/')
+    next = at >= 0 ? u.pathname.slice(at + 4) + u.search : null
+  }
+  return out
+}
+
 // ---------------------------------------------------------------------------
 // Auth
 // ---------------------------------------------------------------------------
@@ -297,9 +316,7 @@ export function logout() {
 // ---------------------------------------------------------------------------
 export async function listUsers(role?: Role): Promise<User[]> {
   const q = role ? `?role=${role}` : ''
-  const res = await authFetch(`/users/${q}`)
-  const data = await jsonOrThrow<Paginated<User>>(res, 'Failed to load users')
-  return data.results
+  return listAll<User>(`/users/${q}`, 'Failed to load users')
 }
 
 export interface NewUser {
@@ -326,9 +343,7 @@ export async function createUser(payload: NewUser): Promise<User> {
 // ---------------------------------------------------------------------------
 export async function listLands(farmerId?: number): Promise<Land[]> {
   const q = farmerId ? `?farmer=${farmerId}` : ''
-  const res = await authFetch(`/lands/${q}`)
-  const data = await jsonOrThrow<Paginated<Land>>(res, 'Failed to load lands')
-  return data.results
+  return listAll<Land>(`/lands/${q}`, 'Failed to load lands')
 }
 
 export interface NewLand {
@@ -372,9 +387,7 @@ export async function updateLandBoundary(
 // ---------------------------------------------------------------------------
 export async function listReports(landId?: string): Promise<ReportRow[]> {
   const q = landId ? `?land=${landId}` : ''
-  const res = await authFetch(`/reports/${q}`)
-  const data = await jsonOrThrow<Paginated<ReportRow>>(res, 'Failed to load reports')
-  return data.results
+  return listAll<ReportRow>(`/reports/${q}`, 'Failed to load reports')
 }
 
 // ---------------------------------------------------------------------------
@@ -562,6 +575,8 @@ export interface Vehicle {
   pending_mission?: boolean
   error?: string
   last_text?: string
+  messages?: [number, string][]
+  faults?: Partial<SimFaults>
   prearm_reason?: string
   trail: [number, number][]
   photo_points: [number, number][]
@@ -650,6 +665,30 @@ export async function listFlightMissions(landId: string): Promise<FlightMission[
 
 export function commandVehicle(id: string, type: 'rtl' | 'land'): Promise<unknown> {
   return postJson(`/fleet/vehicles/${encodeURIComponent(id)}/command/`, { type }, 'Command failed')
+}
+
+/** Faults injected into simulated drones (see backend api/sim_faults.py). */
+export interface SimFaults {
+  wind_speed: number
+  wind_dir: number
+  gusts: number
+  gps: 'ok' | 'weak' | 'lost'
+  compass: 'ok' | 'failed'
+  radio: 'ok' | 'lost'
+  battery: 'ok' | 'low' | 'critical'
+  motor: 'ok' | 'failed'
+}
+
+export const SIM_FAULT_DEFAULTS: SimFaults = {
+  wind_speed: 0, wind_dir: 180, gusts: 0, gps: 'ok', compass: 'ok', radio: 'ok', battery: 'ok', motor: 'ok',
+}
+
+export function injectFaults(faults: Partial<SimFaults>, vehicles?: string[]): Promise<unknown> {
+  return postJson('/fleet/sim/faults/', { faults, vehicles }, 'Could not apply the scenario')
+}
+
+export function resetFaults(vehicles?: string[]): Promise<unknown> {
+  return postJson('/fleet/sim/faults/', { reset: true, vehicles }, 'Could not reset the scenario')
 }
 
 export function spawnSimulated(land: string, count: number, speedup: number): Promise<unknown> {

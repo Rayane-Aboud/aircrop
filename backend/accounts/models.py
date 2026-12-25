@@ -1,7 +1,7 @@
 """
 User model + role hierarchy for Aircrop.
 
-Three roles, top-down provisioning:
+Four roles, top-down provisioning:
 
   * SUPER_ADMIN  - platform owner. Sees every user, land and report.
   * AGRONOMIST   - owns the working surface. Creates and manages their own
@@ -9,6 +9,10 @@ Three roles, top-down provisioning:
                    reports for a farmer's land.
   * FARMER       - passive recipient. Sees only the reports produced for their
                    own lands (id, generation date, downloadable PDF).
+  * OPERATOR     - flight operator, created by the super admin. Plans and
+                   flies drone surveys (real or simulated) over any field and
+                   runs simulation scenarios. Reads fields, never reports, and
+                   cannot change farmers or fields.
 
 A farmer is always attached to the agronomist that created them via
 ``managed_by`` so ownership/scoping is a single hop. We use a custom user
@@ -24,6 +28,7 @@ class Role(models.TextChoices):
     SUPER_ADMIN = 'super_admin', 'Super Admin'
     AGRONOMIST = 'agronomist', 'Agronomist'
     FARMER = 'farmer', 'Farmer'
+    OPERATOR = 'operator', 'Flight operator'
 
 
 class AircropUserManager(UserManager):
@@ -68,6 +73,10 @@ class User(AbstractUser):
     @property
     def is_farmer(self):
         return self.role == Role.FARMER
+
+    @property
+    def is_operator(self):
+        return self.role == Role.OPERATOR
 
     @property
     def display_name(self):

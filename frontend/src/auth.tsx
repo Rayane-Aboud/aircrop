@@ -60,4 +60,5 @@ export const ROLE_LABEL: Record<Role, string> = {
   super_admin: 'Super Admin',
   agronomist: 'Agronomist',
   farmer: 'Farmer',
+  operator: 'Flight operator',
 }
