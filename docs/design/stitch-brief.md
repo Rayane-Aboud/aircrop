@@ -1,218 +1,341 @@
-# Aircrop: redesign brief for Google Stitch
+# Aircrop: design brief for Google Stitch
 
-How to use it:
-1. In Stitch, choose **Web**. Paste **Prompt 0** (design system) first.
-2. Then paste one screen prompt at a time (1 → 10), in the same project, so
-   every screen keeps the same style. After each one, ask Stitch to "keep the
-   same design system as the previous screens".
-3. Generate the dark version of a screen with: *"Same screen in dark mode,
-   same tokens"*.
-4. Export as **HTML/Tailwind** (or Figma) and give the export back to Claude
-   Code to bring into `frontend/`. The app logic stays; only the presentation changes.
+The brief describes a **design system and screen templates** that can take
+new features without a redesign. Every screen is built from three modes:
 
----
+| Mode | Inspired by | Used for |
+|---|---|---|
+| **Workspace** | AutoCAD / QGIS: canvas, layers, toolbars, inspector, status bar | fields, maps, orthomosaics, flight planning, live drones |
+| **Document** | Notion / Google Docs: table of contents, sections, comments, export | analysis reports, flight logs, field records |
+| **Analytics** | Power BI: filter pane, KPI tiles, bar and line charts, drill-down, cross-filtering | health trends, comparisons between farms, fields, crops, seasons |
 
-## Prompt 0: design system (paste first)
+How to use it in Stitch:
+1. Choose **Web**. Paste **0a**, then **0b**. They define the product, the shell and
+   the design system.
+2. Paste the screen prompts one at a time in the same project. Start each with
+   "Using the Aircrop design system above".
+3. Dark mode: *"Same screen in dark mode, same tokens."* Compact density:
+   *"Same screen, compact density."*
+4. Export as HTML/Tailwind or Figma and give it to Claude Code to implement.
 
-```
-Design system for "Aircrop", a web platform for agronomists in Algeria who
-monitor crop health with drones and AI. Desktop web app, responsive down to
-tablet; a 1440 px wide layout.
+Which features exist today (for you, not Stitch):
 
-Personality: a professional operations tool, calm and precise, data-dense
-without clutter, map-first. Think of field-engineering software, not a
-consumer app. No illustrations or stock photos; satellite imagery and data
-are the visuals.
-
-Layout: fixed left sidebar (256 px) with logo "Aircrop" (leaf/drone mark),
-navigation items with icons, and at the bottom the signed-in user (avatar
-initial, name, role), a light/dark toggle and "Log out". Main area on a
-light grey canvas with white panels (8 px radius, 1 px hairline border, no
-heavy shadows). Page header: small uppercase eyebrow label, page title,
-one-line description, primary action on the right.
-
-Colour tokens (provide light AND dark values):
-- background (canvas), panel, border (hairline), text, muted text, faint text
-- primary green #2EA86A (actions, active nav, healthy), green-dim for tinted
-  backgrounds
-- warning amber (stressed crops, low battery), danger red (errors, offline)
-- 8 distinct series colours that stay readable on satellite imagery
-  (for drones on maps)
-Light: canvas #F4F6F8, panel #FFFFFF, text #1C2226. Dark: canvas #23282D,
-panel #2A3036, text #E8EAED.
-
-Typography: Inter (or similar humanist sans), 14 px body, tabular numbers for
-measurements; titles 20 px semibold; eyebrows 11 px uppercase with letter
-spacing.
-
-Components to define: primary / ghost / danger buttons; text input, select,
-range slider with value on the right; status pills (healthy = green,
-stressed = amber, no detection = grey, processing = green with pulsing
-dot, failed/offline = red); stat tiles (tiny uppercase label + bold
-value); data table; tabs with underline; drawer sliding from the right;
-progress bar; file drop zone; map panel with zoom controls and layer
-switcher; empty states with one line of text and an action.
-
-Content: English labels for now; layouts must tolerate French (about 30 %
-longer) and later Arabic (right-to-left). Units: hectares, metres, m/s,
-cm/px, °C, %. Sample data uses Algerian places (Blida, Mitidja, Sétif)
-and names (Amine Belkacem, Karim Haddad).
-```
+| Exists | Planned (designed now so the UI is ready) |
+|---|---|
+| roles, farmers, lands with boundaries, photo analysis (YOLO), AI reports + PDF, weather, orthomosaics (WebODM), drone fleet + simulator, monitoring | analytics explorer, health maps per zone, comparing survey dates, comments, field-laptop sync, organisations, alerts, FR/AR languages |
 
 ---
 
-## Prompt 1: sign in
+## 0a: product and application shell (paste first)
 
 ```
-Sign-in screen for Aircrop. Centered card on a canvas with a very faint
-technical grid pattern. Logo mark and "Aircrop" wordmark, subtitle "Crop
-health platform". Fields: Username, Password. Primary button "Sign in"
-full width. Inline error state under the fields ("Invalid username or
-password"). No sign-up link: accounts are created by an administrator. Small
-footer: "Aircrop · Algeria".
+Design the application shell for "Aircrop", a professional web platform for
+agronomists in Algeria who monitor crop health with drones, satellite imagery
+and AI. Desktop-first (1440 px), usable on tablets; farmers also read their
+reports on phones.
+
+Data hierarchy (drives navigation): Organisation → Farmers (called Projects)
+→ Fields (lands, with a drawn boundary) → Surveys over time (photo analyses,
+drone flights, orthomosaics) → findings (healthy / stressed zones,
+detections, recommendations).
+
+The product works in three modes that share one shell:
+1. WORKSPACE, like AutoCAD or QGIS: a full-bleed map canvas with a layers
+   panel, drawing and measuring toolbars, a properties inspector and a
+   status bar.
+2. DOCUMENT, like Notion or Google Docs: a readable page with a table of
+   contents, numbered sections, figures, tables, comments and export to PDF.
+3. ANALYTICS, like Microsoft Power BI: a filter pane, KPI tiles, bar,
+   stacked-bar and line charts that cross-filter each other, and click to
+   drill down (organisation → farmer → field → survey).
+
+Shell:
+- Left icon rail with labels on hover, collapsible to 56 px: Home,
+  Projects, Fields, Analytics, Reports, Fleet, Orthomosaics, Admin, System.
+- Top bar: breadcrumb (Projects / Karim Haddad / North Field / Survey 12 Mar),
+  global search and command palette (Ctrl+K), "+ New" menu (field,
+  analysis, flight, orthomosaic), notifications bell, sync status chip
+  ("Online · synced 2 min ago" or "Offline · 14 changes waiting"), language
+  (EN / FR / عربي), user menu.
+- Bottom status bar (in workspace mode): cursor coordinates, scale, layer
+  count, background jobs ("2 analyses running"), fleet ("3 drones flying").
+- Panels can be resized, collapsed and opened side by side (split view).
+- Right-side inspector shows the properties of whatever is selected
+  (a field, a drone, a zone, a report).
+Show the shell with an empty Home page.
 ```
 
-## Prompt 2: projects (agronomist home)
+## 0b: design system (paste second)
 
 ```
-Agronomist home page "Projects". Each project is a farmer the agronomist
-manages. Header: eyebrow "Workspace", title "Projects", description "Each
-project is a farmer you manage. Open one to see their lands and reports.",
-primary button "+ New project". Grid of farmer cards (3 per row): avatar
-initial, farmer name (Karim Haddad), username, number of lands (3 lands),
-total hectares, date of last analysis, latest verdict pill. Show an inline
-"New project" form panel (full name, username, password, "Create" button)
-expanded above the grid. Sidebar items: Projects (active), Fleet, Reports.
+Design system for Aircrop, built for scale and data density.
+
+Principles: calm, precise, technical; content first; no decorative
+illustrations; satellite imagery, maps and charts are the visuals; every
+number has a unit; status always has colour AND text.
+
+Density: two modes, Comfortable (default) and Compact (data-heavy
+screens, 32 px rows). 4 px spacing grid, 12-column layout grid.
+
+Colour tokens with light and dark values: canvas, panel, panel-raised,
+border hairline, text, muted, faint; primary green #2EA86A (actions,
+healthy), green-dim; warning amber (stressed, low battery); danger red
+(errors, offline); info blue. Light canvas #F4F6F8 / panel #FFFFFF / text
+#1C2226. Dark canvas #23282D / panel #2A3036 / text #E8EAED.
+Data colours: an 8-colour categorical palette readable on satellite imagery
+(drones, farmers, crops); a sequential red→yellow→green scale for
+vegetation health (NDVI-like); a diverging scale for change between two
+dates.
+
+Typography: Inter; 14 px body, 12 px dense tables, tabular numbers;
+11 px uppercase eyebrows; titles 20/24 px semibold; document body 16 px
+with comfortable line length.
+
+Components (show them on a component sheet):
+- Buttons: primary, secondary, ghost, danger, icon; split button; button
+  groups and segmented controls.
+- Inputs: text, number with unit, select, multi-select chips, date and
+  date-range picker, range slider with value, toggle, file drop zone.
+- Status pills: healthy, stressed, no detection, processing (pulsing dot),
+  queued, failed, offline, ready, flying.
+- Data: KPI tile with sparkline and delta (▲ 12 % vs last season); data
+  table with sorting, column chooser, grouping, row selection, sticky
+  header, pagination and export; tree list; key-value property list.
+- Charts: vertical and horizontal bars, stacked and 100 % bars, grouped
+  bars, line and area, combo bar+line, histogram, calendar heatmap, donut
+  (sparingly), small multiples; with legend, tooltip, axis labels and
+  units, and an empty state.
+- Map: canvas with zoom, scale bar, north arrow, coordinates, layer list
+  with visibility eye, opacity slider and legend, drawing toolbar (polygon,
+  line, point, measure distance and area), timeline slider for surveys,
+  swipe compare between two layers.
+- Layout: page header (eyebrow, title, description, actions), tabs, panels,
+  resizable split panes, right inspector, drawer, modal, toast,
+  notification list, empty state, skeleton loading, stepper, progress bar.
 ```
 
-## Prompt 3: project detail (a farmer's lands)
+---
+
+## 1: sign in
 
 ```
-Project detail page for farmer "Karim Haddad". Breadcrumb "Projects /
-Karim Haddad". Header with farmer name and "+ New land" button. List of
-land cards: land name (North Field), crop (Wheat), location (Blida,
-Algeria), area (12.8 ha), small satellite thumbnail of the field outline,
-number of reports, latest verdict pill (healthy / stressed). A "New land"
-form panel: name, crop (placeholder "e.g. Wheat"), place name (placeholder
-"e.g. Blida, Algeria"), latitude and longitude (optional), "Create".
+Sign-in screen. Centred card on a canvas with a faint technical grid. Logo
+and "Aircrop", subtitle "Crop health platform". Username, password, "Sign
+in"; error state; language switch EN / FR / عربي. Note "Accounts are
+created by your administrator." Also show the session-expired variant.
 ```
 
-## Prompt 4: land detail, Analysis tab
+## 2: home (analytics overview)
 
 ```
-Land detail page for "North Field" (Wheat · Blida, Algeria). Breadcrumb
-"Projects / Karim Haddad / North Field". Under the header, a live weather
-strip: current temperature, condition icon, humidity, wind, rain, and a
-5-day mini forecast, with a refresh button. Tabs: Analysis (active), Map,
-Orthomosaic.
-Two columns:
-Left panel "New analysis": large drop zone "Drop drone images here, or
-click to select", thumbnails of selected images with a remove button,
-optional capture date and coordinates (read from photo EXIF when present),
-"Try a sample image" link, primary button "Analyse 4 images".
-Right panel "Report history": list rows with verdict pill (healthy /
-stressed / no detection, or "Processing" with pulsing dot), "4 images ·
-12 Mar 2026 10:24", and a "PDF" download button. Clicking a row opens the
-report drawer.
+Home for an agronomist, ANALYTICS mode. Filter row: season, wilaya, crop,
+date range. KPI tiles: fields monitored 42 · hectares 1 260 · surveys this
+month 37 · fields with stress 9 (▲ 3) · drone flight hours 18.
+Charts: stacked bars "Field health by month" (healthy / stressed / no
+detection, 12 months); horizontal bars "Most stressed fields" (top 10 with
+% of stressed regions); line "Average health score by crop". Right column:
+"Needs attention" list (field, issue, since when, button "Open"), "Recent
+activity" timeline (analysis done, flight completed, orthomosaic ready),
+and a small map of all fields coloured by latest health.
+Clicking a bar drills down to that month's surveys.
 ```
 
-## Prompt 5: land detail, Map tab
+## 3: projects (farmers) list
 
 ```
-Same land page, "Map" tab active. A large satellite map panel (Esri imagery)
-showing the field boundary as a polygon being edited (vertex handles).
-Toolbar above the map: "Draw boundary", "Edit", "Clear", "Save boundary"
-(primary). Live readout chips: "Area 12.8 ha", "Boundary: 5 points,
-unsaved". Layer switcher: Satellite (Esri) / Sentinel-2 cloudless 2024, and
-overlay toggles for finished orthomosaics.
+Projects list (each project is a farmer), table template, compact
+density. Toolbar: search, filters (wilaya, crop, health), column chooser,
+export CSV, "+ New project". Columns: farmer, phone, fields (count), total
+hectares, crops, latest survey date, health mini-bar (healthy vs
+stressed share), alerts, agronomist. Row hover shows actions; selecting a row
+opens the inspector on the right with the farmer's details, fields list and a
+small health trend chart. Toggle to switch between table and card grid.
 ```
 
-## Prompt 6: land detail, Orthomosaic tab
+## 4: project overview (one farmer)
 
 ```
-Same land page, "Orthomosaic" tab active. An orthomosaic is a single map
-stitched from hundreds of drone photos (processed by WebODM).
-Left: "New orthomosaic" panel: run name, quality preset segmented control
-(Fast / Full), drop zone for flight photos, upload progress for batches
-("Uploading 120 / 340 photos"), button "Start processing".
-Right: "Runs" list: name, status pill (uploading, queued, running 45 %,
-completed, failed), photo count, duration, created date.
-Below: the selected completed run on a map ("Orthophoto" layer over the
-satellite base, opacity slider) and download buttons: GeoTIFF, report PDF,
-3D model.
+Farmer overview "Karim Haddad", combining DOCUMENT and ANALYTICS. Header
+with contact details, assigned agronomist, actions "+ New field", "New
+analysis", "Share report". Tabs: Overview, Fields, Surveys, Reports, Notes.
+Overview: KPI tiles (4 fields, 38.5 ha, 11 surveys, 1 field stressed),
+grouped bar chart "Health by field" across the last 6 surveys, map of the
+farmer's fields with health colours, and a notes section with dated comments.
 ```
 
-## Prompt 7: analysis report drawer
+## 5: field workspace (the AutoCAD-like core)
 
 ```
-A right-side drawer (560 px) over the land page showing one crop analysis
-("Drone survey · 4 images"). Top: a progress stepper Uploaded → Detecting
-→ Writing report → Done. Then the verdict card: big status pill "Stressed",
-confidence 68 %, healthy regions 6 vs stressed regions 7, issues detected.
-Weather at capture time (temperature, humidity, rain over the last days).
-Agronomic summary paragraph and a numbered list of recommendations. "Per-image
-breakdown": grid of annotated images with bounding boxes and per-image
-verdict pills. Footer: "Download PDF report" primary button and a close
-button.
+Field workspace for "North Field" (12.8 ha, wheat, Blida), WORKSPACE mode,
+full-bleed map.
+Left panel "Layers" (grouped, each with eye toggle, opacity, legend):
+Base maps (Satellite Esri, Sentinel-2 cloudless 2024), Field (boundary,
+zones, annotations), Surveys (orthomosaic 12 Mar, health map 12 Mar,
+detections: healthy / stressed boxes), Flights (planned lines, flown
+trails, photo points).
+Top toolbar: select, pan, draw polygon, edit vertices, measure distance,
+measure area, add annotation, split zone, compare (swipe), export map
+(PNG / GeoTIFF / KML).
+Bottom: survey timeline slider with dated markers (Jan → Jun) to move
+through time; a status bar with coordinates, scale and "Area 12.8 ha".
+Right inspector for the selected zone "Zone B · 2.1 ha": health score,
+stressed share, last detections, crop stage, linked reports, "Create task".
+Tabs above the canvas: Map, Analyses, Orthomosaics, Flights, Weather,
+Documents.
 ```
 
-## Prompt 8: reports archive
+## 6: new analysis (upload wizard)
 
 ```
-"Reports" page (eyebrow "Archive"). Filter bar: land select, verdict
-filter, date range, search. Table columns: Land, Farmer, Report (images
-count), Verdict (pill), Generated (date and time), and a PDF download
-action. Show 10 rows with mixed verdicts, a "processing" row with a pulsing
-dot, and pagination. Farmers see the same page titled "My reports" with
-only their lands.
+"New analysis" as a 3-step wizard in a large drawer: 1) Photos: drop zone
+"Drop drone or field photos", thumbnails with EXIF date and GPS detected,
+remove buttons, "Use sample photos"; 2) Context: field (preselected),
+capture date, coordinates override, crop stage, notes; 3) Review and
+start. After starting: a progress view with stepper Uploaded → Detecting
+(YOLO) → Weather → Writing report → Done, live per-photo status, and "You
+can close this, we will notify you".
 ```
 
-## Prompt 9: agronomists (super admin)
+## 7: analysis report (document)
 
 ```
-Super-admin page "Agronomists" (eyebrow "Administration"). Panel "Add an
-agronomist": full name, username, email, phone, password, "Create". Table
-"All agronomists": name, username, number of farmers, number of lands,
-status (active / deactivated pill), date joined, row actions (deactivate).
-Sidebar items for this role: Agronomists (active), Fleet, All reports.
+Analysis report "North Field · Survey 12 Mar 2026", DOCUMENT mode. Left:
+table of contents (Summary, Verdict, Findings by zone, Images, Detections,
+Weather, Recommendations, Method, Comments). Right margin: comments thread
+with mentions and a "Resolve" action.
+Sections: verdict card (pill "Stressed", confidence 68 %, healthy 6 vs
+stressed 7 regions); written summary; horizontal bar chart of stress by
+zone; image gallery with bounding boxes and per-image verdicts (click to
+open a lightbox); detections table (class, confidence, image, zone);
+weather at capture with a small 7-day rain and temperature combo chart;
+numbered recommendations with priority tags; method note (model version,
+date). Top actions: Download PDF, Share with farmer, Compare with previous
+survey, Print. Readable 760 px column; figures can expand to full width.
 ```
 
-## Prompt 10: fleet (drone operations)
+## 8: compare surveys
 
 ```
-"Fleet" page (eyebrow "Operations"): plan a survey flight over a field and
-fly it with several drones in parallel; drones can be real or simulated.
-Two columns.
-Left column (360 px), stacked panels:
-1) "Field" select: "North Field · Karim Haddad · 12.8 ha".
-2) "Simulated drones": count input, sim speed select (Real time / 2× / 5×),
-   buttons "Spawn at this field" (primary) and "Clear", status text
-   "6/8 slots · 1 airfield".
-3) "Survey mission": sliders Altitude 60 m, Side overlap 70 %, Front
-   overlap 80 %, Speed 8 m/s; six stat tiles: Area 12.8 ha, Resolution
-   1.6 cm/px, Photos 555, Lines 15 × 27 m, Drones 3, Duration 7 min; an
-   amber warning line when a route exceeds one battery ("Use at least 2
-   drones"); "Drones to fly" chips, each with its colour dot, plus
-   "all ready (6)" link; full-width primary button "Launch survey with 3
-   drones".
-Right column: a large satellite map with the field outline (white dashed),
-each drone's flight lines in its own colour, the flown trail as a solid
-line with small dots where photos were taken, and drone markers (coloured
-circles with a heading arrow and a label). Under the map, a grid of drone
-cards: name, "SIM" or "REAL" tag, phase pill (ready, taking off,
-surveying, returning, landing, pre-arm failed, offline), altitude, speed,
-satellites, photos, a battery bar with %, a mission progress bar in the
-drone's colour, the last autopilot message, and buttons "Return home" and
-"Land now" while flying.
+Compare two surveys of the same field. Split view: left 12 Mar, right
+28 Mar, synced maps with a swipe divider, plus a "change" layer using a
+diverging colour scale (worse / better). Below: bar chart of health by
+zone for both dates side by side, and a table of zones that changed most
+(zone, before, after, Δ). Date pickers at the top to choose the surveys.
+```
+
+## 9: analytics explorer (Power BI-like)
+
+```
+Analytics explorer, ANALYTICS mode, for deep analysis.
+Left filter pane (collapsible): organisation, agronomist, farmer, field,
+crop, wilaya, season, date range, verdict, survey type; each filter shows
+counts; "Clear all".
+Canvas of visuals in a grid that the user can rearrange and resize:
+- clustered bar "Stressed share by field" (sortable, top N),
+- stacked bar "Surveys by month and verdict",
+- line "Health score trend by crop",
+- calendar heatmap of survey activity,
+- histogram "Detection confidence",
+- matrix table with row groups (farmer → field) and conditional colour.
+Clicking a bar cross-filters every other visual (highlighted state shown),
+right-click shows "Drill down / Drill through to field / See records".
+Top bar: saved views ("Wheat, spring 2026"), "Add visual", "Export to
+Excel / PDF", "Share". Show one visual focused in a full-screen view with
+its data table below.
+```
+
+## 10: reports archive
+
+```
+Reports archive, table template. Saved filters on the left (All, This
+month, Stressed, Shared with farmers, Drafts). Table: report, field,
+farmer, survey date, verdict pill, author, status (draft, final, shared),
+PDF action. Bulk actions on selected rows: download ZIP, share, archive.
+Farmers see a simplified version titled "My reports" with cards and a
+large "Download PDF".
+```
+
+## 11: orthomosaics
+
+```
+Orthomosaics, WORKSPACE + list. Left: runs list with status (uploading
+120 / 340 photos, queued, processing 45 % with stage name, completed,
+failed with reason), photo count, quality preset (Fast / Full), duration.
+Centre: selected completed orthomosaic on the map canvas with layer controls
+(orthophoto, surface model, contours), opacity, and the field boundary.
+Right inspector: resolution (cm/px), area, capture date, processing time,
+downloads (GeoTIFF, report PDF, 3D model, point cloud). "New
+orthomosaic" opens an upload drawer that accepts photo batches.
+```
+
+## 12: fleet operations (live)
+
+```
+Fleet operations, WORKSPACE mode with live data. Map canvas centred on a
+field: each drone has its own colour, planned flight lines (dashed), flown
+trail (solid) with photo points, and markers with a heading arrow and
+label. Left panel "Mission": field, altitude, side and front overlap, speed;
+stat tiles (area, resolution cm/px, photos, lines, drones, duration);
+warning when a route exceeds one battery with "Use at least 2 drones";
+drone chips to select; "Launch survey". A "Simulation" section (spawn N
+simulated drones, speed 1× / 2× / 5×, clear).
+Bottom dock: drone cards in a horizontal strip (name, SIM / REAL tag,
+phase pill: ready, taking off, surveying, returning, landing, pre-arm
+failed, offline; altitude, speed, satellites, photos, battery bar,
+mission progress bar, last autopilot message, "Return home", "Land now").
+Right inspector for the selected drone with a battery-over-time line chart
+and an event log.
+```
+
+## 13: flight log (document)
+
+```
+Flight log for a completed mission, DOCUMENT mode: summary (field, date,
+drones, duration, distance, photos taken vs planned 820 / 793, coverage
+%), map with each drone's trail, a replay timeline with play / pause,
+battery and altitude line charts per drone, events table (takeoff, mission
+start, warnings, landing), and a link "Build orthomosaic from these
+photos".
+```
+
+## 14: administration
+
+```
+Administration, table + inspector. Tabs: Users, Organisations, Roles,
+Devices (field laptops and drones). Users table: name, role (super admin,
+agronomist, farmer), organisation, managed by, status, last login.
+"Invite user" drawer. Devices tab: field laptops with sync status (last
+sync, pending changes, storage) and registered drones (model, connection
+type: radio / 4G / simulated, firmware, flight hours).
+```
+
+## 15: system status
+
+```
+System status for operators, ANALYTICS mode: service health tiles
+(API, workers, ML, database, queue, fleet, WebODM) with up / degraded /
+down; bar chart of analyses per hour; queue length line chart; failed jobs
+table with retry; field-laptop sync table (site, online, last sync, pending
+changes, conflicts); link "Open Grafana" for details.
+```
+
+## 16: settings and farmer mobile view
+
+```
+Two screens. (a) Settings: profile, language (EN / FR / عربي with
+right-to-left preview), units, theme (light / dark / system), density
+(comfortable / compact), notification preferences. (b) Farmer phone view
+(390 px): list of their fields with the latest verdict, one report opened as
+a simple document (verdict, three recommendations, photos, "Download PDF"),
+large touch targets, works offline.
 ```
 
 ---
 
 ## Constraints for bringing the result into the code
-- Stack stays React 19 + Tailwind 4 + react-leaflet; maps keep Leaflet.
-- Colours stay CSS variables (`--bg`, `--panel`, `--border`, `--text`,
-  `--muted`, `--faint`, `--green`, `--green-hi`, `--green-dim`, `--warn`,
-  `--danger`) with light and dark values, toggled by `data-theme` on `<html>`.
-- Shared classes to restyle first: `panel`, `eyebrow`, `btn-primary`, `btn-ghost`,
-  `input`, `field-label`, `pill` (+ `pill-green`, `pill-warn`, `pill-danger`),
-  `card-select`, drawer and stepper. Most screens use only these.
+- Stack stays React 19 + Tailwind 4 + react-leaflet; charts can use one
+  library (e.g. Recharts or ECharts); maps keep Leaflet.
+- Colours stay CSS variables with light and dark values, toggled by
+  `data-theme` on `<html>`; density as a second attribute.
+- Build the shell and components first (0a, 0b). Then the three mode templates
+  (workspace, document, analytics). Screens then mostly compose those templates.
