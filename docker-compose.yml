@@ -34,7 +34,10 @@ services:
     image: ghcr.io/rayane-aboud/aircrop-frontend:dev
     build: ./frontend
     ports: ["8080:80"]
-    depends_on: [api]
+    # nginx resolves the API's address once at start-up, so restart it
+    # whenever Compose recreates the API (otherwise: 502 on every call).
+    depends_on:
+      api: { condition: service_started, restart: true }
     restart: unless-stopped
 
   # One-shot: apply migrations before the API and workers start.
