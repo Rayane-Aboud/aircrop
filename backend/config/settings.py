@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 import os
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -62,6 +64,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'accounts',
     'api',
+    'sync',
     'django_prometheus',
 ]
 
@@ -245,6 +248,13 @@ CORS_ALLOWED_ORIGINS = [
 # Django REST Framework + JWT auth. Endpoints require a valid access token by
 # default; individual views opt out with permission_classes = [AllowAny]
 # (e.g. login, samples).
+# Laptop <-> cloud sync (sync/README.md). The cloud is the 'hub'; the desktop
+# app runs with SYNC_ROLE=edge.
+SYNC_ROLE = os.environ.get('SYNC_ROLE', 'hub')
+if SYNC_ROLE not in ('hub', 'edge'):
+    raise ImproperlyConfigured("SYNC_ROLE must be 'hub' or 'edge'")
+SYNC_PULL_LAG_SECONDS = float(os.environ.get('SYNC_PULL_LAG_SECONDS', '5'))
+
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',

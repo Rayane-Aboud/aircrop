@@ -26,6 +26,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('accounts.urls')),
     path('api/', include('api.urls')),
+    path('api/', include('sync.urls')),
 ]
 
 # Serve user-uploaded media from MEDIA_ROOT. Unlike the DEBUG-only static()

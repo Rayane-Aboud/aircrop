@@ -115,11 +115,12 @@ class AnalysisRepository(Repository):
 
     def save_image(self, image, fields=None):
         created = image._state.adding
-        if fields is not None and not created:
-            image.save(update_fields=fields)
-        else:
-            image.save()
-        self._record(image, 'create' if created else 'update', fields)
+        with transaction.atomic():
+            if fields is not None and not created:
+                image.save(update_fields=fields)
+            else:
+                image.save()
+            self._record(image, 'create' if created else 'update', fields)
         return image
 
     def mark_processing(self, analysis):

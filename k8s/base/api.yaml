@@ -18,7 +18,7 @@ spec:
       # Schema migrations before the new version takes traffic.
       - name: migrate
         image: aircrop-backend
-        command: ["python", "manage.py", "migrate", "--noinput"]
+        command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py sync_backfill"]
         envFrom: &env
         - configMapRef: { name: backend-config }
         - secretRef: { name: postgres-secret }

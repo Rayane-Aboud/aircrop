@@ -8,8 +8,8 @@ repository. That gives two things:
 * **One place for every query.** Role scoping ("which lands may this user
   see?") lives with the data it filters, not scattered across views.
 * **One place for every write.** ``save()`` and ``delete()`` call
-  ``_record()``, the hook the field-laptop ↔ cloud sync will use to log
-  changes. Until that lands, the hook does nothing.
+  ``_record()``, the hook the laptop ↔ cloud sync uses to log changes
+  (sync/recorder.py, installed by the sync app at startup).
 
 Which database the repositories use is plain configuration
 (``DATABASE_URL``, see config/settings.py): a local Postgres or SQLite on a
@@ -17,7 +17,7 @@ field laptop, the managed Postgres in the cloud. Nothing here depends on it.
 """
 
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 
 
 class ChangeRecorder:
@@ -69,14 +69,16 @@ class Repository:
         written (``updated_at`` is added automatically when the model has it).
         """
         created = instance._state.adding
-        if fields is not None and not created:
-            fields = list(dict.fromkeys(fields))
-            if self._has_field('updated_at') and 'updated_at' not in fields:
-                fields.append('updated_at')
-            instance.save(update_fields=fields)
-        else:
-            instance.save()
-        self._record(instance, 'create' if created else 'update', fields)
+        # The row and its change-log entry commit together or not at all.
+        with transaction.atomic():
+            if fields is not None and not created:
+                fields = list(dict.fromkeys(fields))
+                if self._has_field('updated_at') and 'updated_at' not in fields:
+                    fields.append('updated_at')
+                instance.save(update_fields=fields)
+            else:
+                instance.save()
+            self._record(instance, 'create' if created else 'update', fields)
         return instance
 
     def create(self, **fields):
@@ -88,8 +90,9 @@ class Repository:
         return self.save(instance, fields=list(fields))
 
     def delete(self, instance):
-        self._record(instance, 'delete')
-        instance.delete()
+        with transaction.atomic():
+            self._record(instance, 'delete')
+            instance.delete()
 
     # -------------------------------------------------------------- internal
     def _record(self, instance, op, fields=None):

@@ -43,7 +43,7 @@ services:
   # One-shot: apply migrations before the API and workers start.
   migrate:
     <<: *backend
-    command: ["python", "manage.py", "migrate", "--noinput"]
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py sync_backfill"]
     restart: "no"
 
   api:
