@@ -23,9 +23,24 @@ How to use it in Stitch:
 3. Dark mode: *"Same screen in dark mode, same tokens."* Compact density:
    *"Same screen, compact density."*
 4. When a result drifts toward a template look, send: *"Apply the Aircrop
-   anti-template rules: 2–4 px radius, hairline borders, no shadows,
-   28 px controls, denser layout, tabular numbers."*
+   anti-template rules: exact token hex values only (no slate, no indigo),
+   2–4 px radius, hairline borders, no shadows, 28 px controls, denser
+   layout, IBM Plex Sans / Mono, tabular numbers."*
 5. Export as HTML/Tailwind or Figma and give it to Claude Code to implement.
+
+Why these colours (for you, not Stitch): professional tools build their
+chrome from near-neutral greys in small lightness steps. Blender's panels sit
+around #303030 and #3D3D3D, QGIS "Night Mapping" around #323232 and #222, Esri
+Calcite's dark surfaces at #212121, #2B2B2B, #363636 and #404040, and AutoCAD's
+drawing area at RGB 33,40,48. The "AI look", by contrast, is Tailwind's
+default slate greys, indigo accent, Inter, and rounded cards with grey shadows.
+The palette in 0b therefore uses neutral greys with a faint warm, paper-like
+tint, which suits mapping and agriculture. Elevation comes from lightness
+instead of shadows, and the selection blue is separate from the brand green.
+The data colours are colour-blind safe: about 1 in 12 men has a red-green
+deficiency, which is why Bloomberg ships alternative schemes. Every text
+colour is at least 4.5:1 on its backgrounds (WCAG AA), except "faint", which
+is reserved for non-essential hints.
 
 Which features exist today (for you, not Stitch):
 
@@ -102,26 +117,69 @@ ANTI-TEMPLATE RULES (strict):
   detection box, drone, flight lines, photo point, home point, battery,
   GPS fix, sync, compare / swipe). Not a rounded generic set.
 - Colour is functional, never decorative: neutral greys for chrome; one
-  brand green for primary actions and "healthy"; a muted engineering blue
-  ONLY for selection, focus and active tool; amber for warnings; red for
-  errors. No neon, no pure black (#000) or pure white text on dark.
+  field green for primary actions and "healthy"; an engineering blue ONLY
+  for selection, focus and the active tool; amber for warnings; red for
+  errors. No neon, no pure black (#000), no pure white text on dark.
+- Do NOT use the default web-template palette: no slate / zinc blue-greys,
+  no indigo or violet accents, no blue-purple gradients, no emerald
+  "success" green. Use only the hex values below.
 - Numbers: tabular numerals everywhere; coordinates, dimensions and
   telemetry in a monospace (JetBrains Mono or IBM Plex Mono), so values
   never jitter while they change. Always a unit (ha, m, m/s, cm/px, %, °C).
 
-TOKENS (light and dark):
-- Neutral scale: canvas, panel, panel-raised, hover, border hairline,
-  border strong, text, muted, faint. Light canvas #F4F6F8, panel #FFFFFF,
-  text #1C2226. Dark canvas #1F2326, panel #2A2F34, text #E6E8EA.
-- Accent: brand green #2EA86A (actions, healthy), selection blue #3B82C4
-  (selected objects, focus ring, active tool), amber #C98A2E (stressed,
-  low battery), red #D2453D (error, offline).
-- Data: 8 categorical colours readable on satellite imagery (drones,
-  farmers, crops); sequential red→yellow→green for vegetation health; a
-  diverging scale for change between two dates.
-- Type: Inter 13 px UI / 12 px dense tables; 11 px uppercase section
-  labels with letter spacing; titles 16–20 px semibold (no oversized
-  headings); document body 15 px; monospace for values.
+TOKENS (use these exact values):
+Greys are almost neutral with a faint warm, paper-like tint (cartographic
+paper, not blue slate). Elevation is shown by lightness steps, never by
+shadows. In dark mode inputs are inset darker than the panel; in light mode
+they are white on a warm panel.
+
+LIGHT ("drafting paper")
+  canvas (behind panels and map)  #E9E8E3
+  panel                           #F6F5F1
+  panel-raised / panel header     #EEEDE8
+  input / inset                   #FFFFFF
+  hover                           #E4E3DD
+  border hairline                 #D6D4CC
+  border strong                   #BAB8AF
+  text                            #1D1E1B
+  text muted                      #55554E
+  text faint (hints only)         #7E7D75
+  field green (primary, healthy)  #3A7533   (white text on it)
+  selection blue                  #2C66A8   (selection fill #2C66A81F)
+  amber (stressed, low battery)   #8A570A
+  red (error, offline)            #B0352C
+
+DARK ("night survey")
+  canvas                          #191A18
+  panel                           #252623
+  panel-raised / panel header     #2E2F2B
+  input / inset                   #1D1E1B
+  hover                           #33342F
+  border hairline                 #3A3B36
+  border strong                   #4C4D47
+  text                            #DDDCD4
+  text muted                      #A6A59B
+  text faint (hints only)         #7C7B72
+  field green                     #7DB86A   (dark text on it)
+  selection blue                  #6AA2E0   (selection fill #6AA2E029)
+  amber                           #D9A847
+  red                             #E2675D
+
+DATA COLOURS
+- Categorical, colour-blind safe (Okabe-Ito), readable on satellite
+  imagery, for drones / farmers / crops: #E69F00 #56B4E9 #009E73
+  #F0E442 #0072B2 #D55E00 #CC79A7 #F5F5F0.
+- Vegetation health (sequential, avoids red-green confusion): brown →
+  ochre → straw → green: #7A4A1E #B7883A #E3D28A #8DBF5A #2F7D32.
+- Change between two dates (diverging): worse #A6611A, no change #F0EEE6,
+  better #018571.
+- Status always shows colour + text (+ icon), never colour alone.
+
+TYPE
+- IBM Plex Sans for the interface (13 px UI, 12 px dense tables), IBM Plex
+  Mono for coordinates, dimensions, telemetry and IDs; tabular numerals.
+  11 px uppercase section labels, letter spacing 0.06 em; titles 16–20 px
+  semibold; document body 15 px / 1.55.
 
 COMPONENT SHEET:
 - Buttons: primary, secondary, ghost, danger, icon-only (28 px square);
@@ -403,6 +461,9 @@ large touch targets, works offline.
 - Stack stays React 19 + Tailwind 4 + react-leaflet; charts can use one
   library (e.g. Recharts or ECharts); maps keep Leaflet.
 - Colours stay CSS variables with light and dark values, toggled by
-  `data-theme` on `<html>`; density as a second attribute.
+  `data-theme` on `<html>`; density as a second attribute. The token names in
+  0b map onto the existing variables (`--bg`, `--panel`, `--border`, `--text`,
+  `--muted`, `--faint`, `--green`, `--warn`, `--danger`) plus new ones
+  (`--panel-raised`, `--inset`, `--hover`, `--border-strong`, `--select`).
 - Build the shell and components first (0a, 0b). Then the three mode templates
   (workspace, document, analytics). Screens then mostly compose those templates.
