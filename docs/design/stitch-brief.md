@@ -9,14 +9,23 @@ new features without a redesign. Every screen is built from three modes:
 | **Document** | Notion / Google Docs: table of contents, sections, comments, export | analysis reports, flight logs, field records |
 | **Analytics** | Power BI: filter pane, KPI tiles, bar and line charts, drill-down, cross-filtering | health trends, comparisons between farms, fields, crops, seasons |
 
+The look is a **professional instrument, not a SaaS template**: dense,
+precise and keyboard-first, like QGIS, AutoCAD, Blender or Figma. AI-generated
+interfaces give themselves away with big rounded cards, soft shadows, lots of empty
+space and generic icons. Prompt 0b forbids these explicitly, because Stitch drifts
+back to them by default.
+
 How to use it in Stitch:
-1. Choose **Web**. Paste **0a**, then **0b**. They define the product, the shell and
-   the design system.
+1. Choose **Web**. Paste **0a**, **0b** and **0c** in order: the product and shell,
+   the visual rules, then the interaction mechanics.
 2. Paste the screen prompts one at a time in the same project. Start each with
    "Using the Aircrop design system above".
 3. Dark mode: *"Same screen in dark mode, same tokens."* Compact density:
    *"Same screen, compact density."*
-4. Export as HTML/Tailwind or Figma and give it to Claude Code to implement.
+4. When a result drifts toward a template look, send: *"Apply the Aircrop
+   anti-template rules: 2–4 px radius, hairline borders, no shadows,
+   28 px controls, denser layout, tabular numbers."*
+5. Export as HTML/Tailwind or Figma and give it to Claude Code to implement.
 
 Which features exist today (for you, not Stitch):
 
@@ -59,59 +68,108 @@ Shell:
   (EN / FR / عربي), user menu.
 - Bottom status bar (in workspace mode): cursor coordinates, scale, layer
   count, background jobs ("2 analyses running"), fleet ("3 drones flying").
-- Panels can be resized, collapsed and opened side by side (split view).
+- Panels are dockable: resize, collapse to a 40 px icon strip, reorder,
+  open side by side (split view), and pop out to a second monitor. The
+  layout is remembered per user.
+- Keyboard-first: every command has a shortcut shown in menus and
+  tooltips (e.g. "Measure area  M"); Ctrl+K or Space opens the command palette.
 - Right-side inspector shows the properties of whatever is selected
   (a field, a drone, a zone, a report).
 Show the shell with an empty Home page.
 ```
 
-## 0b: design system (paste second)
+## 0b: visual rules and components (paste second)
 
 ```
-Design system for Aircrop, built for scale and data density.
+Design system for Aircrop. It must look like a professional instrument
+(QGIS, AutoCAD, Blender, Figma, Linear), NOT a generic SaaS or
+AI-generated template.
 
-Principles: calm, precise, technical; content first; no decorative
-illustrations; satellite imagery, maps and charts are the visuals; every
-number has a unit; status always has colour AND text.
+ANTI-TEMPLATE RULES (strict):
+- Corner radius 2 px on controls, 4 px on panels; never 8 px or more,
+  no pill-shaped buttons (only status pills are rounded).
+- Flat surfaces separated by 1 px hairline borders; NO drop shadows except
+  one subtle shadow on floating menus and popovers; no glassmorphism, no
+  gradients, no blur.
+- Dense: controls 28 px high (24 px in compact), table rows 32 / 28 px,
+  4 px grid, 8–12 px panel padding. Maximise the map / canvas: panels
+  take at most 25 % of the width.
+- No hero sections, no big empty cards, no decorative illustrations,
+  emoji or stock photos. Satellite imagery, maps and charts are the visuals.
+- Icons: a custom 16 px line icon set drawn on a pixel grid, 1.5 px stroke,
+  square caps, domain-specific (field boundary, split zone, measure
+  distance, measure area, vertex edit, layer, orthomosaic, health map,
+  detection box, drone, flight lines, photo point, home point, battery,
+  GPS fix, sync, compare / swipe). Not a rounded generic set.
+- Colour is functional, never decorative: neutral greys for chrome; one
+  brand green for primary actions and "healthy"; a muted engineering blue
+  ONLY for selection, focus and active tool; amber for warnings; red for
+  errors. No neon, no pure black (#000) or pure white text on dark.
+- Numbers: tabular numerals everywhere; coordinates, dimensions and
+  telemetry in a monospace (JetBrains Mono or IBM Plex Mono), so values
+  never jitter while they change. Always a unit (ha, m, m/s, cm/px, %, °C).
 
-Density: two modes, Comfortable (default) and Compact (data-heavy
-screens, 32 px rows). 4 px spacing grid, 12-column layout grid.
+TOKENS (light and dark):
+- Neutral scale: canvas, panel, panel-raised, hover, border hairline,
+  border strong, text, muted, faint. Light canvas #F4F6F8, panel #FFFFFF,
+  text #1C2226. Dark canvas #1F2326, panel #2A2F34, text #E6E8EA.
+- Accent: brand green #2EA86A (actions, healthy), selection blue #3B82C4
+  (selected objects, focus ring, active tool), amber #C98A2E (stressed,
+  low battery), red #D2453D (error, offline).
+- Data: 8 categorical colours readable on satellite imagery (drones,
+  farmers, crops); sequential red→yellow→green for vegetation health; a
+  diverging scale for change between two dates.
+- Type: Inter 13 px UI / 12 px dense tables; 11 px uppercase section
+  labels with letter spacing; titles 16–20 px semibold (no oversized
+  headings); document body 15 px; monospace for values.
 
-Colour tokens with light and dark values: canvas, panel, panel-raised,
-border hairline, text, muted, faint; primary green #2EA86A (actions,
-healthy), green-dim; warning amber (stressed, low battery); danger red
-(errors, offline); info blue. Light canvas #F4F6F8 / panel #FFFFFF / text
-#1C2226. Dark canvas #23282D / panel #2A3036 / text #E8EAED.
-Data colours: an 8-colour categorical palette readable on satellite imagery
-(drones, farmers, crops); a sequential red→yellow→green scale for
-vegetation health (NDVI-like); a diverging scale for change between two
-dates.
-
-Typography: Inter; 14 px body, 12 px dense tables, tabular numbers;
-11 px uppercase eyebrows; titles 20/24 px semibold; document body 16 px
-with comfortable line length.
-
-Components (show them on a component sheet):
-- Buttons: primary, secondary, ghost, danger, icon; split button; button
-  groups and segmented controls.
-- Inputs: text, number with unit, select, multi-select chips, date and
-  date-range picker, range slider with value, toggle, file drop zone.
-- Status pills: healthy, stressed, no detection, processing (pulsing dot),
-  queued, failed, offline, ready, flying.
-- Data: KPI tile with sparkline and delta (▲ 12 % vs last season); data
+COMPONENT SHEET:
+- Buttons: primary, secondary, ghost, danger, icon-only (28 px square);
+  split button; segmented control; toggle buttons in toolbars.
+- Inputs: text; numeric with unit suffix and stepper; select; multi-select
+  chips; date / date-range; slider paired with a numeric field; toggle;
+  colour swatch; file drop zone.
+- Trees and lists: layer tree and history tree with indent guides, eye
+  (visibility) and lock toggles, drag handles, badges for warnings.
+- Property inspector: two-column key / value grid, collapsible groups,
+  inline editing.
+- Data: KPI tile (label, value, unit, delta ▲ 12 %, sparkline); data
   table with sorting, column chooser, grouping, row selection, sticky
-  header, pagination and export; tree list; key-value property list.
-- Charts: vertical and horizontal bars, stacked and 100 % bars, grouped
-  bars, line and area, combo bar+line, histogram, calendar heatmap, donut
-  (sparingly), small multiples; with legend, tooltip, axis labels and
-  units, and an empty state.
-- Map: canvas with zoom, scale bar, north arrow, coordinates, layer list
-  with visibility eye, opacity slider and legend, drawing toolbar (polygon,
-  line, point, measure distance and area), timeline slider for surveys,
-  swipe compare between two layers.
-- Layout: page header (eyebrow, title, description, actions), tabs, panels,
-  resizable split panes, right inspector, drawer, modal, toast,
-  notification list, empty state, skeleton loading, stepper, progress bar.
+  header, pagination, export.
+- Charts: vertical / horizontal bars, stacked and 100 % bars, grouped
+  bars, line, area, combo bar+line, histogram, calendar heatmap, small
+  multiples; thin gridlines, direct labels, legend, tooltip, units.
+- Map chrome: zoom, scale bar, north arrow, coordinates readout, layer
+  legend, drawing toolbar, timeline slider, swipe compare handle.
+- Feedback: status pills (healthy, stressed, no detection, processing with
+  pulsing dot, queued, failed, offline, ready, flying), inline validation,
+  toast, notification list, progress bar, skeleton, empty state (one line +
+  one action).
+```
+
+## 0c: interaction mechanics and states (paste third)
+
+```
+Interaction sheet for Aircrop (show each as an annotated frame):
+1. States matrix for inputs, tree rows and toolbar buttons: default,
+   hover, focused (blue ring), active / pressed, selected, disabled,
+   read-only, locked, loading, warning (amber), error (red), and "synced
+   from another device" (small sync badge).
+2. Scrubbable numeric field: drag horizontally on the label to change the
+   value (Shift = fine, Ctrl = coarse), mouse wheel while hovering, and
+   inline math ("60 * 1.5" → 90 m). Show the cursor and a live value tooltip.
+3. Right-click context menu on the map (on a field, a zone, a drone) with
+   grouped commands and their shortcuts; and a floating contextual toolbar
+   that appears next to the current selection (e.g. a selected zone:
+   edit, split, measure, analyse, delete).
+4. Command palette (Ctrl+K): fuzzy search over commands, fields, farmers
+   and reports, with recent items, categories and shortcut hints.
+5. Dockable panels: collapsed to icon strip, resized with a drag handle,
+   two panels docked side by side, one popped out.
+6. Hover HUD on the map: a small monospace readout near the cursor
+   (lat/lon, distance from the last point, area while drawing).
+7. Long operations: inline progress in place (not a blocking modal),
+   cancellable, with a background-jobs list in the status bar.
 ```
 
 ---
@@ -180,6 +238,12 @@ Bottom: survey timeline slider with dated markers (Jan → Jun) to move
 through time; a status bar with coordinates, scale and "Area 12.8 ha".
 Right inspector for the selected zone "Zone B · 2.1 ha": health score,
 stressed share, last detections, crop stage, linked reports, "Create task".
+A floating contextual toolbar sits next to the selected zone; a right-click
+menu is open on another zone; while measuring, a monospace HUD near the
+cursor shows "214.6 m · 1.82 ha". Left, under Layers, a "History" tree
+lists every survey and edit of this field in time order (boundary edited,
+analysis 12 Mar, flight 28 Mar, orthomosaic ready), each clickable to show
+the field as it was.
 Tabs above the canvas: Map, Analyses, Orthomosaics, Flights, Weather,
 Documents.
 ```
@@ -239,6 +303,8 @@ Canvas of visuals in a grid that the user can rearrange and resize:
 - matrix table with row groups (farmer → field) and conditional colour.
 Clicking a bar cross-filters every other visual (highlighted state shown),
 right-click shows "Drill down / Drill through to field / See records".
+Charts are restrained: thin gridlines, direct value labels, no 3D, no
+gradients, no decorative donuts.
 Top bar: saved views ("Wheat, spring 2026"), "Add visual", "Export to
 Excel / PDF", "Share". Show one visual focused in a full-screen view with
 its data table below.
@@ -274,7 +340,8 @@ orthomosaic" opens an upload drawer that accepts photo batches.
 Fleet operations, WORKSPACE mode with live data. Map canvas centred on a
 field: each drone has its own colour, planned flight lines (dashed), flown
 trail (solid) with photo points, and markers with a heading arrow and
-label. Left panel "Mission": field, altitude, side and front overlap, speed;
+label. Left panel "Mission": field, then altitude, side and front overlap
+and speed as scrubbable numeric fields paired with sliders;
 stat tiles (area, resolution cm/px, photos, lines, drones, duration);
 warning when a route exceeds one battery with "Use at least 2 drones";
 drone chips to select; "Launch survey". A "Simulation" section (spawn N
