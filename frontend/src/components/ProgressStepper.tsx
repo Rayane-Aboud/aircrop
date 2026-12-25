@@ -23,7 +23,7 @@ export default function ProgressStepper({ steps }: { steps: Step[] }) {
             <span className="step-dot">{ICON[step.state] || i + 1}</span>
             <div className="min-w-0">
               <p
-                className="text-sm font-medium"
+                className="text-[13px] font-medium"
                 style={{
                   color:
                     step.state === 'pending'
@@ -36,7 +36,7 @@ export default function ProgressStepper({ steps }: { steps: Step[] }) {
                 {step.label}
               </p>
               {step.hint && (
-                <p className="text-xs" style={{ color: 'var(--faint)' }}>
+                <p className="text-[12px]" style={{ color: 'var(--faint)' }}>
                   {step.hint}
                 </p>
               )}

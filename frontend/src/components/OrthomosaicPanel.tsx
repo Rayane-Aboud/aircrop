@@ -14,8 +14,8 @@ const ESRI_ATTR =
 
 const STATUS_PILL: Record<Orthomosaic['status'], string> = {
   uploading: 'pill',
-  queued: 'pill',
-  running: 'pill',
+  queued: 'pill pill-select',
+  running: 'pill pill-select',
   completed: 'pill pill-green',
   failed: 'pill pill-danger',
   canceled: 'pill pill-warn',
@@ -62,7 +62,7 @@ function OrthoMap({ task, land }: { task: Orthomosaic; land: Land }) {
 
   return (
     <div
-      className="overflow-hidden rounded-lg"
+      className="overflow-hidden"
       style={{ border: '1px solid var(--border)', height: 480 }}
     >
       <MapContainer
@@ -84,7 +84,7 @@ function OrthoMap({ task, land }: { task: Orthomosaic; land: Land }) {
         {boundary && (
           <Polygon
             positions={boundary}
-            pathOptions={{ color: '#35c07f', weight: 2, fillOpacity: 0 }}
+            pathOptions={{ color: '#7DB86A', weight: 2, fillOpacity: 0 }}
           />
         )}
         <FitBounds bounds={bounds} />
@@ -188,10 +188,11 @@ export default function OrthomosaicPanel({ land }: { land: Land }) {
               addFiles(e.dataTransfer.files)
             }}
             onClick={() => !uploading && document.getElementById('ortho-input')?.click()}
-            className="cursor-pointer rounded-lg border-2 border-dashed p-8 text-center transition-colors"
+            className="cursor-pointer border border-dashed p-7 text-center"
             style={{
-              borderColor: isDragging ? 'var(--green)' : 'var(--border-2)',
-              background: isDragging ? 'var(--green-dim)' : 'var(--bg-2)',
+              borderColor: isDragging ? 'var(--select)' : 'var(--border-strong)',
+              background: isDragging ? 'var(--select-dim)' : 'var(--inset)',
+              borderRadius: 2,
             }}
           >
             <p style={{ color: 'var(--muted)' }}>
@@ -355,7 +356,7 @@ export default function OrthomosaicPanel({ land }: { land: Land }) {
           {selected.assets.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {selected.assets.map((a) => (
-                <a key={a.name} href={a.url} className="btn-ghost text-xs">
+                <a key={a.name} href={a.url} className="btn-ghost">
                   ⬇ {ASSET_LABELS[a.name] ?? a.name}
                 </a>
               ))}

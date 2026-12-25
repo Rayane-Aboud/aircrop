@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getSamples, sampleToFile, uploadImages } from '../api'
 import type { AnalysisResult, PhotoMeta, Sample } from '../api'
+import Icon from './Icon'
 
 interface Selected {
   file: File
@@ -128,14 +129,16 @@ export default function UploadPanel({
         onDragLeave={() => setIsDragging(false)}
         onDrop={onDrop}
         onClick={() => document.getElementById('file-input')?.click()}
-        className="cursor-pointer rounded-lg border-2 border-dashed p-8 text-center transition-colors"
+        className="flex cursor-pointer flex-col items-center px-4 py-7 text-center"
         style={{
-          borderColor: isDragging ? 'var(--green)' : 'var(--border-2)',
-          background: isDragging ? 'var(--green-dim)' : 'var(--bg-2)',
+          border: `1px dashed ${isDragging ? 'var(--select)' : 'var(--border-strong)'}`,
+          borderRadius: 2,
+          background: isDragging ? 'var(--select-dim)' : 'var(--inset)',
         }}
       >
-        <p style={{ color: 'var(--muted)' }}>Drop drone images here, or click to select</p>
-        <p className="mt-1 text-xs" style={{ color: 'var(--faint)' }}>
+        <Icon name="upload" size={18} style={{ color: 'var(--muted)' }} />
+        <p className="mt-2 text-[13px]" style={{ color: 'var(--text)' }}>Drop drone images here, or click to select</p>
+        <p className="mt-1 text-[12px]" style={{ color: 'var(--faint)' }}>
           Add as many as you like — they’re analyzed together as one report.
         </p>
         <input
@@ -154,22 +157,22 @@ export default function UploadPanel({
             <span className="eyebrow">
               {selected.length} image{selected.length > 1 ? 's' : ''} selected
             </span>
-            <button type="button" onClick={clearAll} className="text-xs" style={{ color: 'var(--faint)' }}>
+            <button type="button" onClick={clearAll} className="text-[12px] hover:underline" style={{ color: 'var(--muted)' }}>
               Clear all
             </button>
           </div>
           <div className="flex flex-wrap gap-2">
             {selected.map((s) => (
-              <div key={s.key} className="relative h-16 w-16 overflow-hidden rounded-lg" style={{ border: '1px solid var(--border)' }}>
+              <div key={s.key} className="relative h-16 w-16 overflow-hidden" style={{ border: '1px solid var(--border)', borderRadius: 2 }}>
                 <img src={s.preview} alt="" className="h-full w-full object-cover" />
                 <button
                   type="button"
                   onClick={() => removeAt(s.key)}
-                  className="absolute right-0 top-0 flex h-5 w-5 items-center justify-center text-xs"
-                  style={{ background: 'rgba(0,0,0,0.6)', color: '#fff' }}
+                  className="absolute right-0 top-0 flex h-5 w-5 items-center justify-center"
+                  style={{ background: 'rgba(25,26,24,0.75)', color: '#fff' }}
                   aria-label="Remove image"
                 >
-                  ×
+                  <Icon name="close" size={10} />
                 </button>
               </div>
             ))}
@@ -189,8 +192,8 @@ export default function UploadPanel({
 
       {samples.length > 0 && (
         <div>
-          <p className="mb-2 text-sm" style={{ color: 'var(--muted)' }}>
-            Or add a sample:
+          <p className="field-label mb-1.5">
+            Or add a sample
           </p>
           <div className="flex gap-3">
             {samples.map((sample) => (
@@ -198,7 +201,8 @@ export default function UploadPanel({
                 key={sample.id}
                 type="button"
                 onClick={() => addSample(sample)}
-                className="h-16 w-16 overflow-hidden rounded-lg border-2 border-transparent transition-opacity hover:opacity-80"
+                className="h-14 w-14 overflow-hidden hover:opacity-80"
+                style={{ border: '1px solid var(--border)', borderRadius: 2 }}
               >
                 <img src={sample.image_url} alt={sample.id} className="h-full w-full object-cover" />
               </button>
@@ -207,13 +211,13 @@ export default function UploadPanel({
         </div>
       )}
 
-      <button type="button" onClick={analyze} disabled={selected.length === 0 || busy} className="btn-primary">
+      <button type="button" onClick={analyze} disabled={selected.length === 0 || busy} className="btn-primary w-full">
         {busy
           ? 'Starting…'
           : `Analyze ${selected.length || ''} image${selected.length === 1 ? '' : 's'}`.trim()}
       </button>
 
-      {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
+      {error && <p className="alert alert-danger"><Icon name="alert" size={14} /> {error}</p>}
     </div>
   )
 }

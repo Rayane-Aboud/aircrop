@@ -46,7 +46,7 @@ export default function Agronomists() {
     <div className="space-y-8">
       <div>
         <p className="eyebrow">Administration</p>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
+        <h1 className="text-[18px] font-semibold" style={{ color: 'var(--text)' }}>
           Agronomists
         </h1>
         <p className="text-sm" style={{ color: 'var(--muted)' }}>

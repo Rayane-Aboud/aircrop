@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useAuth } from '../auth'
-import mark from '../assets/aircrop-mark.svg'
+import Icon from '../components/Icon'
 
 export default function Login() {
   const { login } = useAuth()
@@ -24,16 +24,17 @@ export default function Login() {
   }
 
   return (
-    <div className="cad-grid flex min-h-screen items-center justify-center p-4">
-      <div className="panel w-full max-w-sm p-8">
-        <div className="mb-6 flex flex-col items-center gap-2">
-          <img src={mark} alt="" className="h-14 w-14" />
-          <span className="text-xl font-bold tracking-[0.16em]" style={{ color: 'var(--text)' }}>
-            Aircrop
+    <div className="cad-grid flex min-h-screen flex-col items-center justify-center gap-4 p-4">
+      <div className="panel w-full max-w-[448px] px-8 py-8">
+        <div className="mb-6 flex flex-col items-center gap-1.5">
+          <span
+            className="mb-1 flex h-11 w-11 items-center justify-center"
+            style={{ background: 'var(--green-dim)', color: 'var(--on-green-dim)', borderRadius: 2 }}
+          >
+            <Icon name="mark" size={20} />
           </span>
-          <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            Crop Health Platform
-          </p>
+          <h1 className="text-[17px] font-semibold">Aircrop</h1>
+          <p className="text-[12.5px]" style={{ color: 'var(--muted)' }}>Crop health platform</p>
         </div>
 
         <form onSubmit={onSubmit} className="space-y-4">
@@ -45,7 +46,8 @@ export default function Login() {
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
               required
-              className="input"
+              autoFocus
+              className="input h-9!"
             />
           </label>
           <label className="field-label">
@@ -56,21 +58,23 @@ export default function Login() {
               onChange={(e) => setPassword(e.target.value)}
               autoComplete="current-password"
               required
-              className="input"
+              aria-invalid={error ? true : undefined}
+              className="input h-9!"
             />
           </label>
 
           {error && (
-            <p className="text-sm" style={{ color: 'var(--danger)' }}>
-              {error}
+            <p className="alert alert-danger" role="alert">
+              <Icon name="alert" size={14} /> {error}
             </p>
           )}
 
-          <button type="submit" disabled={busy} className="btn-primary w-full">
+          <button type="submit" disabled={busy} className="btn-primary h-9! w-full">
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
       </div>
+      <p className="text-[12px]" style={{ color: 'var(--faint)' }}>Aircrop · Algeria</p>
     </div>
   )
 }

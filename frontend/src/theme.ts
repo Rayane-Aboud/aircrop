@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 
 export type Theme = 'light' | 'dark'
 
 const KEY = 'aircrop_theme'
+const listeners = new Set<() => void>()
 
 /** Light is the default; only an explicit stored 'dark' opts into dark mode. */
 export function getStoredTheme(): Theme {
@@ -12,19 +13,17 @@ export function getStoredTheme(): Theme {
 export function applyTheme(theme: Theme): void {
   document.documentElement.setAttribute('data-theme', theme)
   localStorage.setItem(KEY, theme)
+  listeners.forEach((l) => l())
 }
 
-/** Small hook for the toggle button — reads current theme and flips it. */
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => listeners.delete(l)
+}
+
+/** One shared theme for the whole app: every caller sees the same value. */
 export function useTheme(): { theme: Theme; toggle: () => void } {
-  const [theme, setTheme] = useState<Theme>(getStoredTheme)
-
-  useEffect(() => {
-    applyTheme(theme)
-  }, [theme])
-
-  const toggle = useCallback(() => {
-    setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
-  }, [])
-
+  const theme = useSyncExternalStore(subscribe, getStoredTheme)
+  const toggle = useCallback(() => applyTheme(getStoredTheme() === 'dark' ? 'light' : 'dark'), [])
   return { theme, toggle }
 }

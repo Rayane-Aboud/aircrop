@@ -21,6 +21,7 @@ import {
   planSurvey,
   spawnSimulated,
 } from '../api'
+import Icon from '../components/Icon'
 import type { FleetState, FlightMission, Land, SurveyPlan, Vehicle, VehiclePhase } from '../api'
 
 const ESRI_URL =
@@ -28,7 +29,8 @@ const ESRI_URL =
 const ESRI_ATTR = 'Imagery © Esri, Maxar, Earthstar Geographics'
 
 // Distinct on satellite imagery, in light and dark UI.
-const COLORS = ['#38bdf8', '#f97316', '#a3e635', '#e879f9', '#facc15', '#2dd4bf', '#fb7185', '#818cf8']
+// Okabe-Ito: colour-blind safe and readable on satellite imagery (stitch-brief 0b).
+const COLORS = ['#E69F00', '#56B4E9', '#009E73', '#F0E442', '#0072B2', '#D55E00', '#CC79A7', '#F5F5F0']
 
 const PHASE_STYLE: Record<VehiclePhase, string> = {
   offline: 'pill-danger',
@@ -204,7 +206,7 @@ export default function Fleet() {
     <div className="space-y-5">
       <div>
         <p className="eyebrow">Operations</p>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
+        <h1 className="text-[18px] font-semibold" style={{ color: 'var(--text)' }}>
           Fleet
         </h1>
         <p className="text-sm" style={{ color: 'var(--muted)' }}>
@@ -446,7 +448,7 @@ function VehicleCard({ v, color, inMission, onCommand }: {
         <span>{v.alt_m ?? '–'} m</span>
         <span>{v.groundspeed_ms ?? '–'} m/s</span>
         <span>{v.satellites ?? 0} sats</span>
-        <span>{v.photos ?? 0} 📷</span>
+        <span className="flex items-center gap-1" title="Photos taken">{v.photos ?? 0} <Icon name="camera" size={12} /></span>
       </div>
       {battery != null && (
         <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--muted)' }}>

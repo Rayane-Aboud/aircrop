@@ -1,20 +1,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getLiveWeather } from '../api'
 import type { LiveWeather } from '../api'
+import Icon from './Icon'
+import type { IconName } from './Icon'
 
-/** Emoji for a WMO weather code (Open-Meteo standard). */
-function icon(code: number | null): string {
-  if (code == null) return '🌡️'
-  if (code === 0) return '☀️'
-  if (code <= 2) return '🌤️'
-  if (code === 3) return '☁️'
-  if (code <= 48) return '🌫️'
-  if (code <= 57) return '🌦️'
-  if (code <= 67) return '🌧️'
-  if (code <= 77) return '🌨️'
-  if (code <= 82) return '🌧️'
-  if (code <= 86) return '🌨️'
-  return '⛈️'
+/** Icon for a WMO weather code (Open-Meteo standard). */
+function wmo(code: number | null): IconName {
+  if (code == null) return 'thermo'
+  if (code <= 1) return 'sun'
+  if (code <= 3) return 'cloud'
+  if (code <= 48) return 'fog'
+  if (code <= 67 || (code >= 80 && code <= 82)) return 'rain'
+  if (code <= 77 || code <= 86) return 'snow'
+  return 'storm'
 }
 
 const num = (n: number | null, digits = 0) => (n == null ? '—' : n.toFixed(digits))
@@ -46,81 +44,66 @@ export default function WeatherStrip({ landId }: { landId: string }) {
   const cur = data?.current
 
   return (
-    <div className="panel p-4" style={{ background: 'var(--bg-2)' }}>
-      <div className="mb-3 flex items-center justify-between">
-        <div className="min-w-0">
-          <p className="eyebrow">Live weather</p>
-          {data?.location_name && (
-            <p className="truncate text-xs" style={{ color: 'var(--faint)' }}>
-              📍 {data.location_name}
-            </p>
-          )}
+    <div className="panel flex flex-wrap items-stretch text-[12.5px]">
+      <div className="flex items-center gap-3 px-3 py-2" style={{ borderRight: '1px solid var(--border)' }}>
+        <div>
+          <p className="eyebrow">Weather now</p>
+          <p className="max-w-44 truncate text-[11.5px]" style={{ color: 'var(--faint)' }}>
+            {data?.location_name ?? (loading ? 'Loading…' : '—')}
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={load}
-          disabled={loading}
-          className="text-xs"
-          style={{ color: 'var(--green-hi)' }}
-          aria-label="Refresh weather"
-        >
-          {loading ? 'Refreshing…' : '↻ Refresh'}
+        <button type="button" onClick={load} disabled={loading} className="btn-icon" aria-label="Refresh weather" title="Refresh">
+          <Icon name="sync" size={14} className={loading ? 'animate-spin' : undefined} />
         </button>
       </div>
 
       {error && (
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>
+        <p className="flex items-center px-3 py-2" style={{ color: 'var(--muted)' }}>
           {error}
         </p>
       )}
 
       {!error && cur && (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <div className="flex items-center gap-3">
-            <span className="text-3xl leading-none">{icon(cur.weather_code)}</span>
+        <div className="flex items-center gap-5 px-3 py-2" style={{ borderRight: '1px solid var(--border)' }}>
+          <div className="flex items-center gap-2">
+            <Icon name={wmo(cur.weather_code)} size={20} style={{ color: 'var(--muted)' }} />
             <div>
-              <p className="text-2xl font-semibold leading-none" style={{ color: 'var(--text)' }}>
-                {num(cur.temperature_c)}°C
-              </p>
-              <p className="text-xs" style={{ color: 'var(--muted)' }}>
+              <p className="num text-[17px] font-semibold leading-none">{num(cur.temperature_c)}°C</p>
+              <p className="text-[11.5px]" style={{ color: 'var(--muted)' }}>
                 {cur.condition ?? '—'}
                 {cur.apparent_temperature_c != null && ` · feels ${num(cur.apparent_temperature_c)}°`}
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-x-5 gap-y-1 text-xs" style={{ color: 'var(--muted)' }}>
-            <span>💧 {num(cur.humidity_pct)}%</span>
-            <span>🌧️ {num(cur.precipitation_mm, 1)} mm</span>
-            <span>💨 {num(cur.wind_kmh)} km/h</span>
-          </div>
+          <dl className="mono flex gap-4 text-[12px]" style={{ color: 'var(--muted)' }}>
+            <div className="flex items-center gap-1" title="Humidity"><Icon name="droplet" size={13} /> {num(cur.humidity_pct)} %</div>
+            <div className="flex items-center gap-1" title="Precipitation"><Icon name="rain" size={13} /> {num(cur.precipitation_mm, 1)} mm</div>
+            <div className="flex items-center gap-1" title="Wind"><Icon name="wind" size={13} /> {num(cur.wind_kmh)} km/h</div>
+          </dl>
         </div>
       )}
 
       {!error && data && data.forecast.length > 1 && (
-        <div
-          className="mt-3 grid gap-2 pt-3"
-          style={{
-            borderTop: '1px solid var(--border)',
-            gridTemplateColumns: `repeat(${Math.min(data.forecast.length, 5)}, minmax(0, 1fr))`,
-          }}
-        >
+        <ol className="flex flex-1 items-stretch">
           {data.forecast.slice(0, 5).map((d, i) => (
-            <div key={d.date} className="text-center">
-              <p className="text-xs font-medium" style={{ color: 'var(--muted)' }}>
-                {dayLabel(d.date, i)}
-              </p>
-              <div className="my-0.5 text-lg leading-none">{icon(d.weather_code)}</div>
-              <p className="text-xs" style={{ color: 'var(--text)' }}>
-                {num(d.temperature_max_c)}° <span style={{ color: 'var(--faint)' }}>/ {num(d.temperature_min_c)}°</span>
-              </p>
-              {d.precipitation_prob_pct != null && d.precipitation_prob_pct > 0 && (
-                <p className="text-xs" style={{ color: 'var(--green-hi)' }}>
-                  💧{num(d.precipitation_prob_pct)}%
+            <li
+              key={d.date}
+              className="flex min-w-[84px] flex-1 items-center gap-2 px-3 py-2"
+              style={i > 0 ? { borderLeft: '1px solid var(--border)' } : undefined}
+            >
+              <Icon name={wmo(d.weather_code)} size={16} style={{ color: 'var(--muted)' }} />
+              <div>
+                <p className="text-[11.5px] font-medium" style={{ color: 'var(--muted)' }}>{dayLabel(d.date, i)}</p>
+                <p className="num text-[12px]">
+                  {num(d.temperature_max_c)}° <span style={{ color: 'var(--faint)' }}>/ {num(d.temperature_min_c)}°</span>
+                  {d.precipitation_prob_pct != null && d.precipitation_prob_pct > 0 && (
+                    <span className="ml-1.5" style={{ color: 'var(--select)' }}>{num(d.precipitation_prob_pct)} %</span>
+                  )}
                 </p>
-              )}
-            </div>
+              </div>
+            </li>
           ))}
-        </div>
+        </ol>
       )}
     </div>
   )

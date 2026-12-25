@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { downloadReportPdf, getAnalysisStatus, listLands, listReports } from '../api'
 import type { AnalysisResult, Land, ReportRow } from '../api'
 import AnalysisDrawer from '../components/AnalysisDrawer'
@@ -7,22 +7,21 @@ import LandMap from '../components/LandMap'
 import OrthomosaicPanel from '../components/OrthomosaicPanel'
 import UploadPanel from '../components/UploadPanel'
 import WeatherStrip from '../components/WeatherStrip'
+import Icon from '../components/Icon'
+import type { IconName } from '../components/Icon'
+import { useCrumbs } from '../components/crumbs'
+import { VerdictTag } from '../components/Verdict'
+import { fmtDateTime } from '../components/format'
 
 const POLL_INTERVAL_MS = 2000
 
 type Tab = 'analysis' | 'map' | 'orthomosaic'
 
-const TAB_LABEL: Record<Tab, string> = {
-  analysis: 'Analysis',
-  map: 'Map & borders',
-  orthomosaic: 'Orthomosaic',
-}
-
-const VERDICT_PILL: Record<string, string> = {
-  healthy: 'pill pill-green',
-  stressed: 'pill pill-warn',
-  no_detection: 'pill',
-}
+const TABS: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'analysis', label: 'Analyses', icon: 'health' },
+  { key: 'map', label: 'Map & boundary', icon: 'boundary' },
+  { key: 'orthomosaic', label: 'Orthomosaics', icon: 'orthomosaic' },
+]
 
 const PROCESSING_LABEL: Record<string, string> = {
   pending: 'Queued',
@@ -46,6 +45,12 @@ export default function LandDetail() {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('analysis')
   const pollRef = useRef<number | null>(null)
+
+  useCrumbs([
+    { label: 'Projects', to: '/projects' },
+    { label: land?.farmer_name ?? '…', to: `/projects/${farmerId}` },
+    { label: land?.name ?? '…' },
+  ])
 
   const loadReports = useCallback(() => {
     if (!landId) return
@@ -141,140 +146,135 @@ export default function LandDetail() {
     }
   }
 
+  const meta = [
+    land?.crop_type,
+    land?.area_hectares ? `${land.area_hectares.toFixed(1)} ha` : null,
+    land?.location_name,
+    land?.latitude != null && land?.longitude != null
+      ? `${land.latitude.toFixed(4)}° N, ${land.longitude.toFixed(4)}° E`
+      : null,
+  ].filter(Boolean)
+
   return (
-    <div className="space-y-6">
-      <div>
-        <Link to={`/projects/${farmerId}`} className="text-xs" style={{ color: 'var(--green-hi)' }}>
-          ← {land?.farmer_name ?? 'Project'}
-        </Link>
-        <p className="eyebrow mt-2">Land</p>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
-          {land?.name ?? 'Land'}
-        </h1>
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>
-          {land?.crop_type || 'Crop n/a'}
-          {land?.location_name ? ` · ${land.location_name}` : ''}
-        </p>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="eyebrow mb-1">Field</p>
+          <h1 className="text-[18px] font-semibold leading-tight">{land?.name ?? 'Land'}</h1>
+          <p className="mono mt-1 text-[12px]" style={{ color: 'var(--muted)' }}>
+            {meta.length ? meta.join(' · ') : 'No details yet'}
+          </p>
+        </div>
+        {!land?.boundary && land && (
+          <button type="button" className="btn-ghost" onClick={() => setTab('map')}>
+            <Icon name="boundary" size={14} /> Draw boundary
+          </button>
+        )}
       </div>
 
-      {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
+      {error && <p className="alert alert-danger"><Icon name="alert" size={14} /> {error}</p>}
 
       {landId && <WeatherStrip landId={landId} />}
 
-      <div className="flex gap-1 border-b" style={{ borderColor: 'var(--border)' }}>
-        {(['analysis', 'map', 'orthomosaic'] as Tab[]).map((t) => {
-          const activeTab = tab === t
-          return (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTab(t)}
-              className="px-4 py-2 text-sm font-medium transition-colors"
-              style={{
-                color: activeTab ? 'var(--green-hi)' : 'var(--muted)',
-                borderBottom: activeTab ? '2px solid var(--green)' : '2px solid transparent',
-                marginBottom: -1,
-              }}
-            >
-              {TAB_LABEL[t]}
-            </button>
-          )
-        })}
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            data-active={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className="tab flex items-center gap-1.5"
+          >
+            <Icon name={t.icon} size={14} /> {t.label}
+            {t.key === 'analysis' && rows.length > 0 && (
+              <span className="num text-[11px]" style={{ color: 'var(--faint)' }}>{rows.length}</span>
+            )}
+          </button>
+        ))}
       </div>
 
       {tab === 'orthomosaic' ? (
-        land ? (
-          <OrthomosaicPanel land={land} />
-        ) : (
-          <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            Loading land…
-          </p>
-        )
+        land ? <OrthomosaicPanel land={land} /> : <Loading />
       ) : tab === 'map' ? (
-        <section className="panel p-5">
-          {land ? (
-            <LandMap land={land} onSaved={setLand} />
-          ) : (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>
-              Loading land…
-            </p>
-          )}
-        </section>
+        <section className="panel p-4">{land ? <LandMap land={land} onSaved={setLand} /> : <Loading />}</section>
       ) : (
-      <section className="grid gap-6 lg:grid-cols-2">
-        <div className="panel cad-grid p-5">
-          <p className="eyebrow mb-3">New analysis</p>
-          {landId && <UploadPanel landId={landId} onStarted={onStarted} />}
-        </div>
+        <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+          <div className="panel">
+            <div className="px-3 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
+              <p className="eyebrow">New analysis</p>
+            </div>
+            <div className="p-4">{landId && <UploadPanel landId={landId} onStarted={onStarted} />}</div>
+          </div>
 
-        <div className="panel p-5">
-          <p className="eyebrow mb-3">Report history</p>
-          {rows.length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>
-              No reports for this land yet.
-            </p>
-          ) : (
-            <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
-              {rows.map((row) => {
-                const running = row.status === 'pending' || row.status === 'processing'
-                return (
-                  <li
-                    key={row.id}
-                    onClick={() => openReport(row.id)}
-                    className="flex cursor-pointer items-center justify-between gap-3 py-3 transition-colors"
-                    style={{ borderColor: 'var(--border)' }}
-                  >
-                    <div className="min-w-0">
-                      {row.crop_health ? (
-                        <span className={VERDICT_PILL[row.crop_health.status] ?? 'pill'}>
-                          {row.crop_health.status.replace('_', ' ')}
-                        </span>
-                      ) : (
-                        <span
-                          className={running ? 'pill' : 'text-xs'}
-                          style={running ? { color: 'var(--green-hi)', borderColor: 'var(--green-line)' } : { color: 'var(--faint)' }}
+          <div className="panel">
+            <div className="flex items-center justify-between px-3 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
+              <p className="eyebrow">Analysis history</p>
+              <span className="num text-[12px]" style={{ color: 'var(--faint)' }}>{rows.length}</span>
+            </div>
+            {rows.length === 0 ? (
+              <p className="p-4 text-[13px]" style={{ color: 'var(--muted)' }}>No analyses for this land yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>Verdict</th>
+                      <th>Confidence</th>
+                      <th>Images</th>
+                      <th>Date</th>
+                      <th className="text-right!">PDF</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => {
+                      const running = row.status === 'pending' || row.status === 'processing'
+                      return (
+                        <tr
+                          key={row.id}
+                          onClick={() => openReport(row.id)}
+                          onKeyDown={(e) => e.key === 'Enter' && openReport(row.id)}
+                          tabIndex={0}
+                          className="cursor-pointer"
                         >
-                          {running && (
-                            <span
-                              className="mr-1 inline-block h-1.5 w-1.5 animate-pulse rounded-full"
-                              style={{ background: 'var(--green)' }}
-                            />
-                          )}
-                          {row.status_label}
-                        </span>
-                      )}
-                      <p className="mt-1 text-xs" style={{ color: 'var(--faint)' }}>
-                        {row.image_count} image{row.image_count === 1 ? '' : 's'}
-                        {' · '}
-                        {new Date(row.created_at).toLocaleString()}
-                      </p>
-                    </div>
-                    {row.report_pdf_url ? (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          download(row)
-                        }}
-                        className="btn-ghost text-xs"
-                      >
-                        ⬇ PDF
-                      </button>
-                    ) : (
-                      <span className="text-xs" style={{ color: 'var(--faint)' }}>
-                        {running ? '…' : '—'}
-                      </span>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </div>
-      </section>
+                          <td><VerdictTag report={row} /></td>
+                          <td className="mono">{row.crop_health ? `${Math.round(row.crop_health.confidence * 100)} %` : '—'}</td>
+                          <td className="mono">{row.image_count}</td>
+                          <td className="mono" style={{ color: 'var(--muted)' }}>{fmtDateTime(row.created_at)}</td>
+                          <td className="text-right">
+                            {row.report_pdf_url ? (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  download(row)
+                                }}
+                                className="btn-ghost h-6! px-2! text-[12px]!"
+                                aria-label="Download PDF"
+                              >
+                                <Icon name="download" size={12} />
+                              </button>
+                            ) : (
+                              <span style={{ color: 'var(--faint)' }}>{running ? '…' : '—'}</span>
+                            )}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       <AnalysisDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} result={active} />
     </div>
   )
+}
+
+function Loading() {
+  return <p className="text-[13px]" style={{ color: 'var(--muted)' }}>Loading land…</p>
 }

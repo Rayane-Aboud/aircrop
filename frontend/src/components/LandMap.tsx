@@ -98,9 +98,9 @@ function DrawLayer({
 
   const styleLayer = (layer: L.Layer) => {
     ;(layer as L.Path).setStyle?.({
-      color: '#35c07f',
+      color: '#7DB86A',
       weight: 2,
-      fillColor: '#2ea86a',
+      fillColor: '#7DB86A',
       fillOpacity: 0.2,
     })
   }
@@ -242,7 +242,7 @@ export default function LandMap({ land, onSaved }: LandMapProps) {
           <button
             type="button"
             onClick={() => clearRef.current()}
-            className="btn-ghost text-xs"
+            className="btn-ghost"
             disabled={!hasBoundary || saving}
           >
             Clear
@@ -250,7 +250,7 @@ export default function LandMap({ land, onSaved }: LandMapProps) {
           <button
             type="button"
             onClick={() => saveRef.current()}
-            className="btn-primary text-xs"
+            className="btn-primary"
             disabled={saving}
           >
             {saving ? 'Saving…' : 'Save boundary'}
@@ -265,7 +265,7 @@ export default function LandMap({ land, onSaved }: LandMapProps) {
       )}
 
       <div
-        className="overflow-hidden rounded-lg"
+        className="overflow-hidden"
         style={{ border: '1px solid var(--border)', height: 460 }}
       >
         <MapContainer

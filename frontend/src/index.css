@@ -1,202 +1,328 @@
 @import "tailwindcss";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
 
 /* ------------------------------------------------------------------ */
-/*  AIRCROP — AutoCAD-inspired theme (light default + dark variant)   */
-/*  Professional green accent · switchable via [data-theme]           */
+/*  AIRCROP: instrument-style theme (docs/design/stitch-brief.md)     */
+/*  Warm neutral greys, elevation by lightness, hairlines, no         */
+/*  shadows. Colour carries meaning only: green = action / healthy,   */
+/*  blue = selection / focus, amber = warning, red = error.           */
+/*  Fonts are bundled (no CDN) so the field laptop works offline.     */
 /* ------------------------------------------------------------------ */
 
-/* Light theme — the default (also applied when data-theme is unset). */
 :root,
 :root[data-theme='light'] {
-  --bg:        #f4f6f8; /* main canvas — soft light grey              */
-  --bg-2:      #e9edf1; /* deeper wells (sidebar, drop zones)         */
-  --panel:     #ffffff; /* raised panels / cards                      */
-  --panel-2:   #eef2f6; /* hover / active panel                       */
-  --border:    #d7dde3; /* hairline borders                           */
-  --border-2:  #bcc5cd; /* stronger borders / focus                   */
-  --grid:      rgba(20, 30, 40, 0.045); /* faint drafting grid        */
+  color-scheme: light;
+  --canvas:        #E9E8E3;
+  --panel:         #F6F5F1;
+  --panel-raised:  #EEEDE8;
+  --inset:         #FFFFFF;
+  --hover:         #E4E3DD;
+  --border:        #D6D4CC;
+  --border-strong: #BAB8AF;
+  --grid:          rgba(29, 30, 27, 0.05);
 
-  --green:      #2ea86a; /* professional green — primary accent       */
-  --green-hi:   #1c7c4c; /* readable green on light surfaces          */
-  --green-dim:  rgba(46, 168, 106, 0.13);
-  --green-line: rgba(46, 168, 106, 0.5);
+  --text:  #1D1E1B;
+  --muted: #55554E;
+  --faint: #7E7D75;
 
-  --text:      #1c2226; /* near-black primary                         */
-  --muted:     #566069; /* secondary                                  */
-  --faint:     #8a939c; /* tertiary / placeholders                    */
+  --green:     #3A7533;
+  --on-green:  #FFFFFF;
+  --green-hi:  #2D5D27;   /* hover / green text on panels */
+  --green-dim: #E6F0E5;
+  --on-green-dim: #234B1E;
 
-  --danger:    #cf3128;
-  --warn:      #b1772a;
+  --select:     #2C66A8;
+  --select-dim: #E6EEF7;
+  --on-select-dim: #1D4778;
+
+  --warn:      #8A570A;
+  --warn-dim:  #F7EFE1;
+  --on-warn-dim: #633D05;
+
+  --danger:    #B0352C;
+  --danger-dim: #F8E9E8;
+  --on-danger-dim: #7E221B;
+
+  /* Map overlays stay readable on satellite imagery in both themes. */
+  --map-line: #7DB86A;
 }
 
-/* Dark theme — the original AutoCAD-inspired dark canvas. */
 :root[data-theme='dark'] {
-  --bg:        #23282d;
-  --bg-2:      #1c2024;
-  --panel:     #2a3036;
-  --panel-2:   #30373e;
-  --border:    #3a424a;
-  --border-2:  #4a545e;
-  --grid:      rgba(255, 255, 255, 0.035);
+  color-scheme: dark;
+  --canvas:        #191A18;
+  --panel:         #252623;
+  --panel-raised:  #2E2F2B;
+  --inset:         #1D1E1B;
+  --hover:         #33342F;
+  --border:        #3A3B36;
+  --border-strong: #4C4D47;
+  --grid:          rgba(221, 220, 212, 0.035);
 
-  --green:      #2ea86a;
-  --green-hi:   #35c07f;
-  --green-dim:  rgba(46, 168, 106, 0.14);
-  --green-line: rgba(46, 168, 106, 0.45);
+  --text:  #DDDCD4;
+  --muted: #A6A59B;
+  --faint: #7C7B72;
 
-  --text:      #e8eaed;
-  --muted:     #9aa4ad;
-  --faint:     #6b757d;
+  --green:     #7DB86A;
+  --on-green:  #191A18;
+  --green-hi:  #93C882;
+  --green-dim: #1B2E19;
+  --on-green-dim: #7DB86A;
 
-  --danger:    #e5534b;
-  --warn:      #d99b3f;
+  --select:     #6AA2E0;
+  --select-dim: #1B2B3D;
+  --on-select-dim: #6AA2E0;
+
+  --warn:      #D9A847;
+  --warn-dim:  #332814;
+  --on-warn-dim: #D9A847;
+
+  --danger:    #E2675D;
+  --danger-dim: #361D1B;
+  --on-danger-dim: #E2675D;
+
+  --map-line: #7DB86A;
 }
 
-html, body, #root {
-  height: 100%;
+/* Aliases for the names the pages already use. */
+:root {
+  --bg:        var(--canvas);
+  --bg-2:      var(--inset);
+  --panel-2:   var(--hover);
+  --border-2:  var(--border-strong);
+  --green-line: var(--green);
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
+
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --radius-sm: 2px;
+  --radius:    2px;
+  --radius-md: 2px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+}
+
+html, body, #root { height: 100%; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--canvas);
   color: var(--text);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  transition: background 0.2s ease, color 0.2s ease;
 }
 
-/* Faint AutoCAD drafting grid — used on the working canvas. */
+/* Numbers never jitter while they change. */
+.num, td, .tabular { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+:focus-visible { outline: 2px solid var(--select); outline-offset: 1px; }
+::selection { background: var(--select-dim); color: var(--on-select-dim); }
+
+/* Faint drafting grid, used behind sign-in and empty canvases. */
 .cad-grid {
-  background-color: var(--bg);
+  background-color: var(--canvas);
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-size: 32px 32px;
 }
 
-/* ------------------------------------------------------------------ */
-/*  Reusable component classes                                        */
-/* ------------------------------------------------------------------ */
 @layer components {
   .panel {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 0.5rem;
+    border-radius: 2px;
   }
 
+  /* Section label: small caps, tracked. */
   .eyebrow {
     text-transform: uppercase;
-    letter-spacing: 0.14em;
-    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    font-size: 11px;
     font-weight: 600;
     color: var(--muted);
   }
 
-  /* Buttons -------------------------------------------------------- */
-  .btn-primary {
+  /* Buttons: 28 px, 2 px radius ------------------------------------ */
+  .btn-primary, .btn-ghost, .btn-danger {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
-    background: var(--green);
-    color: #06130c;
-    font-weight: 600;
-    font-size: 0.875rem;
-    padding: 0.55rem 1rem;
-    border-radius: 0.4rem;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    border-radius: 2px;
     border: 1px solid transparent;
     cursor: pointer;
-    transition: background 0.15s ease, opacity 0.15s ease;
+    white-space: nowrap;
+    transition: background 0.1s ease, border-color 0.1s ease;
   }
+  .btn-primary { background: var(--green); color: var(--on-green); }
   .btn-primary:hover { background: var(--green-hi); }
-  .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-ghost { background: var(--panel); color: var(--text); border-color: var(--border-strong); }
+  .btn-ghost:hover { background: var(--hover); }
+  .btn-danger { background: transparent; color: var(--danger); border-color: var(--border-strong); }
+  .btn-danger:hover { background: var(--danger-dim); }
+  .btn-primary:disabled, .btn-ghost:disabled, .btn-danger:disabled { opacity: 0.45; cursor: not-allowed; }
 
-  .btn-ghost {
+  /* Icon-only square button (toolbars, rail). */
+  .btn-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.4rem;
+    width: 28px;
+    height: 28px;
+    border-radius: 2px;
+    color: var(--muted);
     background: transparent;
-    color: var(--text);
-    font-weight: 500;
-    font-size: 0.875rem;
-    padding: 0.5rem 0.9rem;
-    border-radius: 0.4rem;
-    border: 1px solid var(--border-2);
+    border: 1px solid transparent;
     cursor: pointer;
-    transition: background 0.15s ease, border-color 0.15s ease;
   }
-  .btn-ghost:hover { background: var(--panel-2); border-color: var(--green-line); }
+  .btn-icon:hover { background: var(--hover); color: var(--text); }
+  .btn-icon[data-active="true"] { background: var(--green-dim); color: var(--on-green-dim); }
 
-  /* Form fields --------------------------------------------------- */
+  /* Form fields ---------------------------------------------------- */
   .field-label {
     display: block;
-    font-size: 0.72rem;
+    font-size: 12px;
+    font-weight: 500;
     color: var(--muted);
   }
   .input {
-    margin-top: 0.3rem;
+    margin-top: 4px;
     width: 100%;
-    background: var(--bg-2);
-    border: 1px solid var(--border);
-    border-radius: 0.4rem;
-    padding: 0.5rem 0.7rem;
-    font-size: 0.875rem;
+    height: 28px;
+    background: var(--inset);
+    border: 1px solid var(--border-strong);
+    border-radius: 2px;
+    padding: 0 8px;
+    font-size: 13px;
     color: var(--text);
     outline: none;
-    transition: border-color 0.15s ease;
   }
+  textarea.input { height: auto; padding: 6px 8px; }
   .input::placeholder { color: var(--faint); }
-  .input:focus { border-color: var(--green); }
+  .input:focus { border-color: var(--select); box-shadow: 0 0 0 1px var(--select); }
+  .input[aria-invalid="true"] { border-color: var(--danger); }
 
-  /* Selectable cards (replace dropdowns) -------------------------- */
+  /* Selectable rows / cards --------------------------------------- */
   .card-select {
     display: block;
     width: 100%;
     text-align: left;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    padding: 1rem;
+    border-radius: 2px;
+    padding: 12px;
     cursor: pointer;
-    transition: border-color 0.15s ease, background 0.15s ease, transform 0.05s ease;
+    transition: border-color 0.1s ease, background 0.1s ease;
   }
-  .card-select:hover {
-    border-color: var(--green-line);
-    background: var(--panel-2);
-  }
-  .card-select:active { transform: translateY(1px); }
+  .card-select:hover { border-color: var(--border-strong); background: var(--panel-raised); }
   .card-select[data-active="true"] {
-    border-color: var(--green);
-    box-shadow: 0 0 0 1px var(--green) inset;
+    border-color: var(--select);
+    background: var(--select-dim);
+    box-shadow: inset 0 0 0 1px var(--select);
   }
 
-  /* Small status pills -------------------------------------------- */
+  /* Status tags: square, tinted, never a glowing pill -------------- */
   .pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    font-size: 0.72rem;
+    gap: 5px;
+    height: 20px;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 0 7px;
+    border-radius: 2px;
+    color: var(--muted);
+    background: var(--panel-raised);
+    border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .pill-green  { color: var(--on-green-dim);  background: var(--green-dim);  border-color: transparent; }
+  .pill-warn   { color: var(--on-warn-dim);   background: var(--warn-dim);   border-color: transparent; }
+  .pill-danger { color: var(--on-danger-dim); background: var(--danger-dim); border-color: transparent; }
+  .pill-select { color: var(--on-select-dim); background: var(--select-dim); border-color: transparent; }
+
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+
+  /* Inline alert line (errors, notices). */
+  .alert {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    font-size: 12.5px;
+    border-radius: 2px;
+    border: 1px solid var(--border);
+  }
+  .alert-danger { color: var(--on-danger-dim); background: var(--danger-dim); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+  .alert-warn   { color: var(--on-warn-dim);   background: var(--warn-dim);   border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
+
+  /* Dense data table ------------------------------------------------ */
+  .table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .table th {
+    text-align: left;
+    font-size: 11px;
     font-weight: 600;
-    padding: 0.15rem 0.55rem;
-    border-radius: 999px;
-    border: 1px solid var(--border-2);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-raised);
+  }
+  .table td { padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .table tr:hover td { background: var(--hover); }
+
+  /* Key / value stat ----------------------------------------------- */
+  .stat-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--muted);
   }
-  .pill-green { color: var(--green-hi); border-color: var(--green-line); background: var(--green-dim); }
-  .pill-warn  { color: var(--warn);  border-color: rgba(217,155,63,0.4); }
-  .pill-danger{ color: var(--danger); border-color: rgba(229,83,75,0.4); }
+  .stat-value { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 
-  /* Slide-over drawer --------------------------------------------- */
+  /* Horizontal bar (findings, battery, progress). */
+  .bar { height: 6px; background: var(--inset); border: 1px solid var(--border); border-radius: 1px; overflow: hidden; }
+  .bar > span { display: block; height: 100%; background: var(--green); }
+
+  /* Tabs: text with an underline, no boxes. */
+  .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--border); }
+  .tab {
+    padding: 8px 0;
+    font-size: 12.5px;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    cursor: pointer;
+    background: none;
+  }
+  .tab:hover { color: var(--text); }
+  .tab[data-active="true"] { color: var(--text); font-weight: 500; border-bottom-color: var(--green); }
+
+  /* Slide-over inspector ------------------------------------------- */
   .drawer-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(9, 11, 13, 0.55);
-    backdrop-filter: blur(1.5px);
+    background: rgba(25, 26, 24, 0.35);
     z-index: 40;
     opacity: 0;
-    transition: opacity 0.2s ease;
+    transition: opacity 0.15s ease;
   }
   .drawer-overlay[data-open="true"] { opacity: 1; }
 
@@ -206,68 +332,67 @@ body {
     right: 0;
     height: 100%;
     width: 100%;
-    max-width: 34rem;
+    max-width: 36rem;
     background: var(--panel);
-    border-left: 1px solid var(--border-2);
-    box-shadow: -18px 0 40px rgba(0, 0, 0, 0.4);
+    border-left: 1px solid var(--border-strong);
     z-index: 50;
     display: flex;
     flex-direction: column;
     transform: translateX(100%);
-    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
     overflow: hidden;
   }
   .drawer-panel[data-open="true"] { transform: translateX(0); }
 
-  /* Progress stepper ---------------------------------------------- */
-  .step {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.7rem;
-    padding: 0.35rem 0;
-  }
+  /* Progress stepper ----------------------------------------------- */
+  .step { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
   .step-dot {
     flex: none;
-    width: 1.25rem;
-    height: 1.25rem;
-    margin-top: 0.05rem;
-    border-radius: 999px;
-    border: 1.5px solid var(--border-2);
-    background: var(--bg-2);
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    border-radius: 2px;
+    border: 1px solid var(--border-strong);
+    background: var(--inset);
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.62rem;
+    font-size: 10px;
+    font-family: var(--font-mono);
     color: var(--faint);
-    transition: all 0.2s ease;
   }
   .step[data-state="active"] .step-dot {
-    border-color: var(--green);
-    color: var(--green-hi);
-    box-shadow: 0 0 0 4px var(--green-dim);
-    animation: step-pulse 1.4s ease-in-out infinite;
+    border-color: var(--select);
+    color: var(--select);
+    animation: step-blink 1.2s steps(2, jump-none) infinite;
   }
-  .step[data-state="done"] .step-dot {
-    border-color: var(--green);
-    background: var(--green);
-    color: #06130c;
-  }
-  .step[data-state="failed"] .step-dot {
-    border-color: var(--danger);
-    color: var(--danger);
-  }
-  .step-line {
-    width: 1.5px;
-    flex: none;
-    margin-left: 0.6rem;
-    background: var(--border);
-    min-height: 0.9rem;
-  }
+  .step[data-state="done"] .step-dot { border-color: var(--green); background: var(--green); color: var(--on-green); }
+  .step[data-state="failed"] .step-dot { border-color: var(--danger); color: var(--danger); }
+  .step-line { width: 1px; flex: none; margin-left: 8px; background: var(--border); min-height: 12px; }
   .step[data-state="done"] + .step-line,
-  .step-line[data-filled="true"] { background: var(--green-line); }
+  .step-line[data-filled="true"] { background: var(--green); }
 }
 
-@keyframes step-pulse {
-  0%, 100% { box-shadow: 0 0 0 4px var(--green-dim); }
-  50%      { box-shadow: 0 0 0 7px rgba(46, 168, 106, 0.05); }
+@keyframes step-blink {
+  0%   { background: var(--inset); }
+  100% { background: var(--select-dim); }
 }
+
+/* Leaflet controls in the same instrument style. */
+.leaflet-container { font-family: var(--font-sans); background: var(--canvas); }
+.leaflet-bar { border: 1px solid var(--border-strong) !important; border-radius: 2px !important; box-shadow: none !important; }
+.leaflet-bar a {
+  background: var(--panel) !important;
+  color: var(--text) !important;
+  border-bottom: 1px solid var(--border) !important;
+  border-radius: 0 !important;
+  width: 28px !important; height: 28px !important; line-height: 28px !important;
+}
+.leaflet-bar a:hover { background: var(--hover) !important; }
+.leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 85%, transparent) !important; color: var(--faint) !important; font-size: 10px; }
+.leaflet-control-attribution a { color: var(--muted) !important; }
+.leaflet-tooltip {
+  background: var(--panel); color: var(--text); border: 1px solid var(--border-strong);
+  border-radius: 2px; box-shadow: none; font-size: 12px; padding: 2px 6px;
+}
+.leaflet-tooltip::before { display: none; }

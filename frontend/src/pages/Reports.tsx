@@ -1,12 +1,25 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { downloadReportPdf, listReports } from '../api'
 import type { ReportRow } from '../api'
 import { useAuth } from '../auth'
+import Icon from '../components/Icon'
+import { PageHeader } from '../components/Layout'
+import { VerdictTag } from '../components/Verdict'
+import { VERDICT_LABEL, fmtDateTime } from '../components/format'
 
-const VERDICT_PILL: Record<string, string> = {
-  healthy: 'pill pill-green',
-  stressed: 'pill pill-warn',
-  no_detection: 'pill',
+type Filter = 'all' | 'healthy' | 'stressed' | 'no_detection' | 'pending'
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'stressed', label: VERDICT_LABEL.stressed },
+  { key: 'healthy', label: VERDICT_LABEL.healthy },
+  { key: 'no_detection', label: VERDICT_LABEL.no_detection },
+  { key: 'pending', label: 'In progress / failed' },
+]
+
+function matches(row: ReportRow, f: Filter) {
+  if (f === 'all') return true
+  if (f === 'pending') return row.status !== 'done'
+  return row.status === 'done' && row.crop_health?.status === f
 }
 
 export default function Reports() {
@@ -22,7 +35,23 @@ export default function Reports() {
       .finally(() => setLoading(false))
   }, [])
 
-  const title = user?.role === 'farmer' ? 'My Reports' : 'Reports'
+  const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<Filter>('all')
+  const isFarmer = user?.role === 'farmer'
+  const title = isFarmer ? 'My reports' : 'Reports'
+
+  const shown = useMemo(
+    () =>
+      rows.filter(
+        (r) => matches(r, filter) && (!q || (r.land_name ?? '').toLowerCase().includes(q.toLowerCase())),
+      ),
+    [rows, filter, q],
+  )
+  const counts = useMemo(() => {
+    const c = {} as Record<Filter, number>
+    for (const f of FILTERS) c[f.key] = rows.filter((r) => matches(r, f.key)).length
+    return c
+  }, [rows])
 
   const download = (row: ReportRow) => {
     if (row.report_pdf_url) {
@@ -33,75 +62,96 @@ export default function Reports() {
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <p className="eyebrow">Archive</p>
-        <h1 className="text-xl font-semibold" style={{ color: 'var(--text)' }}>
-          {title}
-        </h1>
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>
-          Generated crop-health reports.
-        </p>
-      </div>
+    <div>
+      <PageHeader eyebrow="Archive" title={title} description="Every crop-health analysis, newest first." />
 
-      {loading && <p style={{ color: 'var(--muted)' }}>Loading…</p>}
-      {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
-      {!loading && !error && rows.length === 0 && (
-        <p className="panel p-6 text-sm" style={{ color: 'var(--muted)' }}>
-          No reports yet.
-        </p>
-      )}
+      {error && <p className="alert alert-danger mb-4"><Icon name="alert" size={14} /> {error}</p>}
 
-      {rows.length > 0 && (
-        <div className="panel overflow-hidden">
-          <table className="w-full text-sm">
-            <thead style={{ background: 'var(--bg-2)' }}>
-              <tr className="text-left" style={{ color: 'var(--faint)' }}>
-                {user?.role !== 'farmer' && <th className="px-4 py-3 text-xs uppercase">Land</th>}
-                <th className="px-4 py-3 text-xs uppercase">Verdict</th>
-                <th className="px-4 py-3 text-xs uppercase">Generated</th>
-                <th className="px-4 py-3 text-right text-xs uppercase">Report</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.id} style={{ borderTop: '1px solid var(--border)' }}>
-                  {user?.role !== 'farmer' && (
-                    <td className="px-4 py-3" style={{ color: 'var(--text)' }}>
-                      {row.land_name ?? '—'}
-                    </td>
-                  )}
-                  <td className="px-4 py-3">
-                    {row.crop_health ? (
-                      <span className={VERDICT_PILL[row.crop_health.status] ?? 'pill'}>
-                        {row.crop_health.status.replace('_', ' ')}
-                      </span>
-                    ) : (
-                      <span className="text-xs" style={{ color: 'var(--faint)' }}>
-                        {row.status_label}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3" style={{ color: 'var(--muted)' }}>
-                    {new Date(row.created_at).toLocaleDateString()}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    {row.report_pdf_url ? (
-                      <button type="button" onClick={() => download(row)} className="btn-ghost text-xs">
-                        ⬇ PDF
-                      </button>
-                    ) : (
-                      <span className="text-xs" style={{ color: 'var(--faint)' }}>
-                        —
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <div className="panel">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2" style={{ borderBottom: '1px solid var(--border)' }}>
+          {!isFarmer && (
+            <label className="flex h-7 w-60 items-center gap-2 px-2" style={{ background: 'var(--inset)', border: '1px solid var(--border-strong)', borderRadius: 2 }}>
+              <Icon name="search" size={13} style={{ color: 'var(--faint)' }} />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Filter by land"
+                className="w-full bg-transparent text-[12.5px] outline-none"
+                aria-label="Filter by land"
+              />
+            </label>
+          )}
+          <div className="flex flex-wrap gap-1">
+            {FILTERS.map((f) => (
+              <button
+                key={f.key}
+                type="button"
+                onClick={() => setFilter(f.key)}
+                className="h-7 px-2 text-[12px]"
+                style={
+                  filter === f.key
+                    ? { background: 'var(--select-dim)', color: 'var(--on-select-dim)', border: '1px solid var(--select)', borderRadius: 2 }
+                    : { color: 'var(--muted)', border: '1px solid var(--border)', borderRadius: 2 }
+                }
+              >
+                {f.label} <span className="num" style={{ opacity: 0.7 }}>{counts[f.key] ?? 0}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex-1" />
+          <span className="num text-[12px]" style={{ color: 'var(--faint)' }}>
+            {shown.length} of {rows.length}
+          </span>
         </div>
-      )}
+
+        {loading ? (
+          <p className="p-4 text-[13px]" style={{ color: 'var(--muted)' }}>Loading…</p>
+        ) : shown.length === 0 ? (
+          <p className="p-4 text-[13px]" style={{ color: 'var(--muted)' }}>
+            {rows.length === 0 ? 'No reports yet.' : 'No report matches this filter.'}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  {!isFarmer && <th>Land</th>}
+                  <th>Verdict</th>
+                  <th>Confidence</th>
+                  <th>Regions (ok / stressed)</th>
+                  <th>Images</th>
+                  <th>Generated</th>
+                  <th className="text-right!">Report</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((row) => {
+                  const ch = row.crop_health
+                  return (
+                    <tr key={row.id}>
+                      {!isFarmer && <td className="font-medium">{row.land_name ?? '—'}</td>}
+                      <td><VerdictTag report={row} /></td>
+                      <td className="mono">{ch ? `${Math.round(ch.confidence * 100)} %` : '—'}</td>
+                      <td className="mono">{ch ? `${ch.healthy_regions} / ${ch.stressed_regions}` : '—'}</td>
+                      <td className="mono">{row.image_count}</td>
+                      <td className="mono" style={{ color: 'var(--muted)' }}>{fmtDateTime(row.created_at)}</td>
+                      <td className="text-right">
+                        {row.report_pdf_url ? (
+                          <button type="button" onClick={() => download(row)} className="btn-ghost h-6! px-2! text-[12px]!">
+                            <Icon name="download" size={12} /> PDF
+                          </button>
+                        ) : (
+                          <span style={{ color: 'var(--faint)' }}>—</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   )
 }
