@@ -1,0 +1,4 @@
+node_modules/
+src-tauri/target/
+# Filled by scripts/build.* (PyInstaller output), never committed.
+src-tauri/backend/

@@ -32,7 +32,11 @@ service_password() {
 wait_for_webodm() {
   echo "Waiting for WebODM on :$WEBODM_PORT (first boot runs migrations)…"
   for _ in $(seq 1 120); do
-    curl -fsS -o /dev/null "http://localhost:$WEBODM_PORT/api/" && return 0
+    # Any answer below 500 means the web app is serving (newer WebODM
+    # versions answer 403 to anonymous API requests).
+    local code
+    code="$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$WEBODM_PORT/api/" || true)"
+    [ "$code" != "000" ] && [ "$code" -lt 500 ] && return 0
     sleep 5
   done
   echo "WebODM did not come up; check: $0 logs" >&2
@@ -65,7 +69,9 @@ write_env() {
   touch "$ENV_FILE"
   sed -i '/^WEBODM_\(URL\|USERNAME\|PASSWORD\)=/d' "$ENV_FILE"
   {
-    echo "WEBODM_URL=http://localhost:$WEBODM_PORT"
+    # Seen from the API container (docker-compose.yml maps host.docker.internal
+    # to this machine). Running the backend outside Docker? Use localhost.
+    echo "WEBODM_URL=http://${WEBODM_HOST:-host.docker.internal}:$WEBODM_PORT"
     echo "WEBODM_USERNAME=$SVC_USER"
     echo "WEBODM_PASSWORD=$password"
   } >> "$ENV_FILE"

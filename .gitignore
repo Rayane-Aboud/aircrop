@@ -16,3 +16,8 @@ yoloApp/
 k8s/targets/.deploy.*/
 .local-cluster/
 .server/
+
+# Desktop build outputs
+backend/.venv-desktop/
+backend/build/
+backend/dist/

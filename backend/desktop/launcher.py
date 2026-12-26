@@ -32,6 +32,11 @@ def _exit_with_parent():
 
 def main():
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings_desktop')
+    # HTTPS (weather, Gemini, the cloud) with the bundled certificate list:
+    # a frozen app can't rely on the computer having one Python can find.
+    import certifi
+
+    os.environ.setdefault('SSL_CERT_FILE', certifi.where())
     import django
 
     django.setup()

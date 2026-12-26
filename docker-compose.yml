@@ -14,6 +14,9 @@ x-backend: &backend
   env_file:
     - path: ./backend/.env
       required: false
+  # Reach services on this machine, e.g. WebODM started by scripts/webodm.sh.
+  extra_hosts:
+    - host.docker.internal:host-gateway
   environment: &backend-env
     DATABASE_URL: postgres://aircrop:aircrop@postgres:5432/aircrop
     CELERY_BROKER_URL: redis://redis:6379/0

@@ -1,0 +1,14 @@
+{
+  "name": "aircrop-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Aircrop desktop app: the web app plus a local backend that works offline and syncs with the cloud.",
+  "scripts": {
+    "tauri": "tauri",
+    "build": "tauri build",
+    "dev": "tauri dev"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}
