@@ -3,10 +3,11 @@
  * breadcrumb + command palette, full-width work area, 24 px status bar.
  * Pages set their breadcrumb through useCrumbs() (./crumbs).
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import type { Role } from '../api'
+import { getSyncInfo, getSyncStatus, syncNow } from '../api'
+import type { Role, SyncStatus } from '../api'
 import { ROLE_LABEL, useAuth } from '../auth'
 import { useTheme } from '../theme'
 import Icon from './Icon'
@@ -272,18 +273,104 @@ function useOnline() {
   return online
 }
 
+function ago(iso: string) {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000)
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.round(s / 60)} min ago`
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`
+  return `${Math.round(s / 86400)} d ago`
+}
+
+/**
+ * Desktop app only: one line saying whether this computer is in step with
+ * the cloud, what is still waiting, and a button to sync now.
+ */
+function useSyncStatus() {
+  const [desktop, setDesktop] = useState(false)
+  const [status, setStatus] = useState<SyncStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const refresh = useCallback(() => {
+    getSyncStatus().then(setStatus).catch(() => undefined)
+  }, [])
+  useEffect(() => {
+    getSyncInfo().then((i) => setDesktop(i.role === 'edge'))
+  }, [])
+  useEffect(() => {
+    if (!desktop) return
+    refresh()
+    const t = window.setInterval(refresh, 15000)
+    return () => window.clearInterval(t)
+  }, [desktop, refresh])
+  const run = useCallback(async () => {
+    setBusy(true)
+    try {
+      await syncNow()
+    } catch {
+      /* the status line shows the error */
+    } finally {
+      setBusy(false)
+      refresh()
+    }
+  }, [refresh])
+  return { desktop, status, busy, run }
+}
+
+function SyncIndicator({ status, busy, run }: { status: SyncStatus | null; busy: boolean; run: () => void }) {
+  if (!status) return null
+  const waiting = (status.pending ?? 0) + (status.files_to_send ?? 0)
+  const fetching = status.files_to_fetch ?? 0
+  const offline = !!status.last_error
+  const colour = busy ? 'var(--select)' : offline ? 'var(--warn)' : waiting ? 'var(--muted)' : 'var(--green)'
+  const label = busy
+    ? 'Syncing…'
+    : offline
+      ? 'Not synced: cloud unreachable'
+      : status.last_sync_at
+        ? `Synced ${ago(status.last_sync_at)}`
+        : 'Not synced yet'
+  const parts = []
+  if (status.pending) parts.push(`${status.pending} change${status.pending > 1 ? 's' : ''}`)
+  if (status.files_to_send) parts.push(`${status.files_to_send} file${status.files_to_send > 1 ? 's' : ''}`)
+  return (
+    <span className="flex items-center gap-3">
+      <span className="flex items-center gap-1.5" style={{ color: colour }} title={status.last_error ?? undefined}>
+        <span className="dot" /> {label}
+      </span>
+      {waiting > 0 && <span>{parts.join(' · ')} waiting to send</span>}
+      {fetching > 0 && <span>{fetching} file{fetching > 1 ? 's' : ''} to download</span>}
+      {!!status.conflicts && <span style={{ color: 'var(--warn)' }}>{status.conflicts} edit conflict{status.conflicts > 1 ? 's' : ''}</span>}
+      <button
+        type="button"
+        onClick={run}
+        disabled={busy}
+        className="underline-offset-2 hover:underline disabled:opacity-50"
+        style={{ color: 'var(--text)' }}
+      >
+        Sync now
+      </button>
+    </span>
+  )
+}
+
 function StatusBar() {
   const { user } = useAuth()
   const online = useOnline()
+  const sync = useSyncStatus()
   return (
     <footer
       className="mono flex h-6 flex-none items-center gap-4 px-4 text-[11px]"
       style={{ background: 'var(--panel)', borderTop: '1px solid var(--border)', color: 'var(--muted)' }}
     >
-      <span className="flex items-center gap-1.5" style={{ color: online ? 'var(--green)' : 'var(--warn)' }}>
-        <span className="dot" /> {online ? 'Online' : 'Offline'}
-      </span>
-      <span>{window.location.host}</span>
+      {sync.desktop ? (
+        <SyncIndicator status={sync.status} busy={sync.busy} run={sync.run} />
+      ) : (
+        <>
+          <span className="flex items-center gap-1.5" style={{ color: online ? 'var(--green)' : 'var(--warn)' }}>
+            <span className="dot" /> {online ? 'Online' : 'Offline'}
+          </span>
+          <span>{window.location.host}</span>
+        </>
+      )}
       <div className="flex-1" />
       {user && <span>{ROLE_LABEL[user.role]}</span>}
     </footer>

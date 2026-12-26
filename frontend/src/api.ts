@@ -698,3 +698,53 @@ export function spawnSimulated(land: string, count: number, speedup: number): Pr
 export function clearSimulated(): Promise<unknown> {
   return postJson('/fleet/sim/clear/', {}, 'Could not clear the simulation')
 }
+
+// ---------------------------------------------------------------------------
+// Desktop app: laptop <-> cloud sync (backend/sync). The web app in the cloud
+// gets role 'hub' and shows none of this.
+// ---------------------------------------------------------------------------
+export interface SyncInfo {
+  role: 'hub' | 'edge'
+  registered?: boolean
+  hub_url?: string | null
+  linked_user?: string | null
+}
+
+export interface SyncStatus {
+  role: 'hub' | 'edge'
+  registered?: boolean
+  hub_url?: string | null
+  pending?: number
+  files_to_send?: number
+  files_to_fetch?: number
+  last_sync_at?: string | null
+  last_error?: string | null
+  conflicts?: number
+}
+
+export async function getSyncInfo(): Promise<SyncInfo> {
+  try {
+    const res = await fetch(`${API_BASE}/sync/info/`)
+    return res.ok ? ((await res.json()) as SyncInfo) : { role: 'hub' }
+  } catch {
+    return { role: 'hub' }
+  }
+}
+
+/** First start of the desktop app: link this computer to the cloud account. */
+export async function connectToCloud(hubUrl: string, username: string, password: string) {
+  const res = await fetch(`${API_BASE}/sync/connect/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hub_url: hubUrl, username, password }),
+  })
+  return jsonOrThrow<{ ok: boolean; username: string }>(res, 'Could not connect to the cloud')
+}
+
+export async function getSyncStatus(): Promise<SyncStatus> {
+  return jsonOrThrow<SyncStatus>(await authFetch('/sync/status/'), 'Sync status unavailable')
+}
+
+export async function syncNow(): Promise<void> {
+  await jsonOrThrow(await authFetch('/sync/run/', { method: 'POST' }), 'Sync failed')
+}
