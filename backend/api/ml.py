@@ -28,12 +28,42 @@ class ModelUnavailable(Exception):
     """Raised when the YOLO model can't be loaded or inference fails."""
 
 
+def _onnx_path():
+    return settings.YOLO_MODEL_PATH.with_suffix('.onnx')
+
+
+def backend():
+    """
+    'onnx' (ONNX Runtime, no PyTorch: desktop app, light ML worker) or
+    'ultralytics' (PyTorch). YOLO_BACKEND=auto picks ONNX when best.onnx and
+    onnxruntime are both present.
+    """
+    choice = getattr(settings, 'YOLO_BACKEND', 'auto')
+    if choice != 'auto':
+        return choice
+    try:
+        import onnxruntime  # noqa: F401
+    except ImportError:
+        return 'ultralytics'
+    return 'onnx' if _onnx_path().exists() else 'ultralytics'
+
+
 def _get_model():
     global _model
     if _model is not None:
         return _model
 
     with _model_lock:
+        if _model is None and backend() == 'onnx':
+            path = _onnx_path()
+            if not path.exists():
+                raise ModelUnavailable(f'model weights not found at {path}')
+            try:
+                from .onnx_yolo import OnnxYolo
+
+                _model = OnnxYolo(path)
+            except Exception as exc:  # noqa: BLE001
+                raise ModelUnavailable(f'failed to load ONNX model: {exc}') from exc
         if _model is None:
             try:
                 from ultralytics import YOLO
@@ -63,6 +93,8 @@ def analyze_with_yolo(image_path, annotated_output_path):
     inference fails, so the caller can fall back to dummy data.
     """
     model = _get_model()
+    if not hasattr(model, 'overrides'):   # ONNX Runtime backend
+        return _analyze_onnx(model, image_path, annotated_output_path)
 
     try:
         results = model.predict(
@@ -88,6 +120,25 @@ def analyze_with_yolo(image_path, annotated_output_path):
     except Exception as exc:  # noqa: BLE001
         raise ModelUnavailable(f'inference failed: {exc}') from exc
 
+    crop_health = _summarize_health(detections)
+    report = _build_report(crop_health, detections, source='yolo')
+    return report, crop_health
+
+
+def _analyze_onnx(model, image_path, annotated_output_path):
+    from PIL import Image
+
+    try:
+        with Image.open(image_path) as img:
+            img.load()
+            found = model.predict(img, conf=CONFIDENCE_THRESHOLD)
+            model.annotate(img, found).save(annotated_output_path)
+    except Exception as exc:  # noqa: BLE001
+        raise ModelUnavailable(f'inference failed: {exc}') from exc
+    detections = [
+        {'class_name': model.names.get(c, str(c)), 'confidence': round(conf, 3)}
+        for c, conf, _ in found
+    ]
     crop_health = _summarize_health(detections)
     report = _build_report(crop_health, detections, source='yolo')
     return report, crop_health

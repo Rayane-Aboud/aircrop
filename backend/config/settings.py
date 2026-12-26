@@ -203,6 +203,9 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Crop-health YOLO model (see api/ml.py)
 YOLO_MODEL_PATH = BASE_DIR / 'api' / 'ml_models' / 'crop_health' / 'best.pt'
+# 'auto' runs best.onnx with ONNX Runtime when both are present (no PyTorch),
+# else best.pt with Ultralytics. Force one with 'onnx' or 'ultralytics'.
+YOLO_BACKEND = os.environ.get('YOLO_BACKEND', 'auto')
 
 # LLM-written detailed report (see api/llm.py). Google Gemini via REST.
 # When GEMINI_API_KEY is empty the app falls back to the template report,

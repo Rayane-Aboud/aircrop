@@ -1,0 +1,6 @@
+# Only to re-export best.pt to best.onnx after retraining
+# (scripts/export-onnx.sh). Not installed in any image.
+ultralytics==8.3.203
+onnx>=1.17,<1.20
+onnxscript
+onnxruntime==1.32.0

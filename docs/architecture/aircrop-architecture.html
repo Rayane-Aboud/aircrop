@@ -306,7 +306,7 @@
     <ul class="small">
       <li>Analysis split in two stages on two queues: <b>detect</b> (YOLO, <code>worker-ml</code>) then <b>enrich</b> (weather, LLM, PDF, <code>worker</code>).</li>
       <li>Jobs acknowledged only when finished: a killed worker returns its job to the queue.</li>
-      <li>PyTorch only in the ML image: API image 395 MB instead of about 3 GB (the old single image carried PyTorch).</li>
+      <li>No PyTorch anywhere at run time: YOLO runs from an ONNX export with ONNX Runtime. API image 395 MB, ML image 684 MB (was 3 GB with PyTorch).</li>
       <li>Migrations in an init container; readiness and liveness probes; limits on every container; non-root user.</li>
       <li>Secrets created in the cluster only.</li>
     </ul>
