@@ -12,6 +12,11 @@ Hub (cloud):
 
 Both:
   GET  /api/sync/status/               role, node, what is waiting (for the UI)
+  GET  /api/sync/info/                 public: role, is this laptop linked yet
+
+Laptop (desktop app):
+  POST /api/sync/connect/              first start: cloud login, register, download
+  POST /api/sync/run/                  sync now
 """
 
 import re
@@ -25,7 +30,7 @@ from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from . import files, node
@@ -257,3 +262,91 @@ def file_download(request):
     if start:
         response['Content-Range'] = f'bytes {start}-{size - 1}/{size}'
     return response
+
+
+# -------------------------------------------------------------- laptop only
+def edge_only(view):
+    def wrapped(request, *args, **kwargs):
+        if node.is_hub():
+            return Response({'detail': 'Only on the desktop app.'}, status=404)
+        return view(request, *args, **kwargs)
+    wrapped.__name__ = view.__name__
+    return wrapped
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def sync_info(request):
+    """What the sign-in screen needs before anyone is logged in."""
+    if node.is_hub():
+        return Response({'role': node.HUB})
+    cursors = dict(Cursor.objects.filter(key__in=['hub_url', 'linked_user', 'device_token'])
+                   .values_list('key', 'value'))
+    return Response({
+        'role': 'edge',
+        'registered': 'device_token' in cursors,
+        'hub_url': cursors.get('hub_url'),
+        'linked_user': cursors.get('linked_user'),
+    })
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@edge_only
+def connect(request):
+    """
+    First start of the desktop app (or after a password change): check the
+    person's cloud credentials, register this laptop, download their data,
+    and keep a local copy of the password so they can sign in offline.
+    """
+    from accounts.repositories import users
+
+    from . import agent, client
+
+    hub_url = (request.data.get('hub_url') or '').strip()
+    username = (request.data.get('username') or '').strip()
+    password = request.data.get('password') or ''
+    if not hub_url.startswith(('http://', 'https://')) or not username or not password:
+        return Response({'detail': 'Cloud address, username and password are required.'}, status=400)
+    linked = client.get_cursor('linked_user')
+    if linked and linked != username:
+        return Response({'detail': f'This computer is linked to {linked}. Only that account can sign in here.'},
+                        status=409)
+    try:
+        client.register(hub_url, username, password, request.data.get('name') or _computer_name(),
+                        platform=_platform(), app_version=request.data.get('app_version') or '')
+        agent.run_now()   # first download: the account itself and its fields
+    except client.SyncError as exc:
+        return Response({'detail': str(exc)}, status=502)
+    user = users.all().filter(username=username).first()
+    if user is None:
+        return Response({'detail': 'Signed in, but the account did not arrive. Try again.'}, status=502)
+    user.set_password(password)
+    users.save(user, fields=['password'])   # local only: passwords never sync
+    client.set_cursor('linked_user', username)
+    agent.start()
+    return Response({'ok': True, 'username': username})
+
+
+@api_view(['POST'])
+@edge_only
+def sync_now(request):
+    from . import agent, client
+
+    try:
+        stats = agent.run_now()
+    except client.SyncError as exc:
+        return Response({'detail': str(exc)}, status=503)
+    return Response(stats)
+
+
+def _computer_name():
+    import platform
+
+    return platform.node() or 'Laptop'
+
+
+def _platform():
+    import platform
+
+    return f'{platform.system()} {platform.release()}'[:40]

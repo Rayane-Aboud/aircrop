@@ -1,0 +1,6 @@
+# The backend bundled in the desktop app (desktop/launcher.py): base set,
+# ONNX Runtime for YOLO, a WSGI server that runs on Windows, and the bundler.
+-r requirements-ml.txt
+
+waitress==3.0.2
+pyinstaller==6.22.3

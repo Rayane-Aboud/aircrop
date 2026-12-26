@@ -4,6 +4,9 @@ from . import views
 
 urlpatterns = [
     path('sync/status/', views.sync_status, name='sync-status'),
+    path('sync/info/', views.sync_info, name='sync-info'),
+    path('sync/connect/', views.connect, name='sync-connect'),
+    path('sync/run/', views.sync_now, name='sync-run'),
     path('sync/devices/', views.devices, name='sync-devices'),
     path('sync/devices/<uuid:device_id>/revoke/', views.revoke_device, name='sync-device-revoke'),
     path('sync/push/', views.push, name='sync-push'),

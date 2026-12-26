@@ -387,3 +387,23 @@ class FileTests(_World):
         b = analyses.create(land=self.land, image=ContentFile(b'y', name='DJI_0001.JPG'))
         self.assertNotEqual(a.image.name, b.image.name)
         self.assertTrue(a.image.name.endswith('-DJI_0001.JPG'))
+
+
+class DesktopEndpointTests(_World):
+    def test_hub_info_and_edge_only_endpoints(self):
+        anon = APIClient()
+        self.assertEqual(anon.get('/api/sync/info/').json(), {'role': 'hub'})
+        self.assertEqual(anon.post('/api/sync/connect/', {}, format='json').status_code, 404)
+
+    @override_settings(SYNC_ROLE='edge')
+    def test_edge_connect_validates_and_info_is_public(self):
+        node.reset()
+        anon = APIClient()
+        self.assertEqual(anon.get('/api/sync/info/').json()['registered'], False)
+        self.assertEqual(anon.post('/api/sync/connect/', {'hub_url': 'ftp://x'}, format='json').status_code, 400)
+        from .client import set_cursor
+        set_cursor('linked_user', 'agro')
+        resp = anon.post('/api/sync/connect/', {'hub_url': 'https://x', 'username': 'agro2',
+                                                'password': 'pw'}, format='json')
+        self.assertEqual(resp.status_code, 409)   # a laptop belongs to one account
+        node.reset()
