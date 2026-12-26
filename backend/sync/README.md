@@ -74,6 +74,26 @@ python manage.py sync_register https://app.example.com agro
 python manage.py sync_run --loop --interval 30
 ```
 
+## Files
+
+Records carry a file's storage name; the bytes travel separately
+(`files.py`), after the records, so results never wait behind photos.
+
+* **Names are unique on every machine** (random prefix, `api/storage_paths.py`),
+  so a storage name identifies a file everywhere.
+* **Order:** annotated images, then report PDFs, then original photos.
+* **Budget:** at most `SYNC_FILE_BUDGET_MB` (64) sent and fetched per round,
+  so a slow link keeps records flowing.
+* **Resumable upload:** 1 MB chunks, each stored as its own object, so any
+  hub replica can take the next one and an interrupted upload resumes where
+  it stopped. The hub checks the SHA-256 before the file becomes visible.
+* **Resumable download:** HTTP Range.
+* **What a laptop fetches:** `SYNC_DOWNLOAD`, results by default
+  (`crop_annotated/,crop_reports/`). Add `crop_images/` to also fetch other
+  people's original photos.
+* **Permissions:** upload if you may write a record pointing at the file,
+  download if you may see one. Operators get no report files.
+
 ## Endpoints
 
 | | |
@@ -83,13 +103,17 @@ python manage.py sync_run --loop --interval 30
 | `POST /api/sync/devices/<id>/revoke/` | lost or retired laptop |
 | `POST /api/sync/push/` | `Authorization: Device <token>`, at most 500 changes |
 | `GET /api/sync/pull/?since=&limit=` | same auth, at most 1000 changes per page |
-| `GET /api/sync/status/` | role, node; on a laptop: pending changes, last sync, last error, conflicts |
+| `GET/PUT /api/sync/files/<sha256>/[<offset>/]?name=&size=` | upload status / one chunk |
+| `GET /api/sync/files/download/?name=` | download, supports `Range` |
+| `GET /api/sync/status/` | role, node; on a laptop: pending changes and files, last sync, last error, conflicts |
 
 ## Not yet
 
-* **File bytes** (photos, annotated images, PDFs). Records already carry
-  file names; the next step uploads files with content hashes and resumable
-  chunks, results first and full-size originals in the background.
+* **Files from before this change** keep their old names, which are only
+  unique on one machine; they sync fine unless two machines used the same
+  name on the same day.
+* **Abandoned upload chunks** (a laptop that never comes back) stay in
+  `.sync-uploads/`; a cleanup job should remove ones older than a few days.
 * **Export/import by file** for teams with no connection at all.
 * **Offline login** on the laptop (needs the user's password hash or a
   long-lived offline session).

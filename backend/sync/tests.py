@@ -1,9 +1,14 @@
-"""Tests for the laptop ↔ cloud sync (hub side, applier, clock)."""
+"""Tests for the laptop ↔ cloud sync (hub side, applier, clock, files)."""
 
+import hashlib
+import tempfile
 import time
 import uuid
+from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
@@ -12,7 +17,7 @@ from accounts.repositories import users
 from api.models import ImageAnalysis, Land
 from api.repositories import analyses, lands
 
-from . import node
+from . import files, node
 from .apply import apply_changes
 from .hlc import ClockDriftError, HybridLogicalClock, format_ts
 from .models import Change, Conflict, Device, RecordClock
@@ -308,3 +313,77 @@ class EdgeTests(_World):
         lands.update(self.land, name='offline edit')
         self.assertEqual(api.get('/api/sync/status/').json()['pending'], 1)
         node.reset()
+
+
+class FileTests(_World):
+    DATA = b'0123456789' * 3   # 30 bytes, sent in 8-byte chunks
+
+    def setUp(self):
+        media = tempfile.TemporaryDirectory(prefix='aircrop-sync-test-')
+        self.addCleanup(media.cleanup)
+        override = self.settings(MEDIA_ROOT=media.name)
+        override.enable()
+        self.addCleanup(override.disable)
+        super().setUp()
+        self.name = 'crop_images/2026/12/26/abc123-photo.jpg'
+        self.analysis = analyses.create(land=self.land, image=self.name)
+        self.sha = hashlib.sha256(self.DATA).hexdigest()
+        self.client_ = self.device(self.agro)
+        patcher = mock.patch.object(files, 'CHUNK_SIZE', 8)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def put(self, offset, body, sha=None, name=None, size=None, client=None):
+        q = f'?name={name or self.name}&size={size or len(self.DATA)}'
+        return (client or self.client_).put(
+            f'/api/sync/files/{sha or self.sha}/{offset}/{q}', body,
+            content_type='application/octet-stream')
+
+    def status(self):
+        return self.client_.get(f'/api/sync/files/{self.sha}/', {'name': self.name, 'size': 30}).json()
+
+    def test_resumable_upload(self):
+        self.assertEqual(self.status(), {'complete': False, 'received': 0})
+        self.assertEqual(self.put(0, self.DATA[0:8]).json()['received'], 8)
+        self.assertEqual(self.put(0, self.DATA[0:8]).json()['received'], 8)   # retry: no-op
+        self.assertEqual(self.put(16, self.DATA[16:24]).status_code, 409)      # gap
+        self.assertEqual(self.status()['received'], 8)                          # resume point
+        for offset in (8, 16, 24):
+            resp = self.put(offset, self.DATA[offset:offset + 8])
+        self.assertEqual(resp.json(), {'complete': True, 'received': 30})
+        with default_storage.open(self.name, 'rb') as fh:
+            self.assertEqual(fh.read(), self.DATA)
+        self.assertEqual(files._chunks(self.sha), [])   # chunks cleaned up
+
+    def test_corrupted_upload_is_refused(self):
+        bad = hashlib.sha256(b'other').hexdigest()
+        for offset in (0, 8, 16, 24):
+            resp = self.put(offset, self.DATA[offset:offset + 8], sha=bad)
+        self.assertEqual(resp.status_code, 422)
+        self.assertFalse(default_storage.exists(self.name))
+
+    def test_upload_permissions(self):
+        other = self.device(self.agro2)
+        self.assertEqual(self.put(0, self.DATA[:8], client=other).status_code, 403)
+        self.assertEqual(self.put(0, self.DATA[:8], name='crop_images/not-referenced.jpg').status_code, 403)
+        self.assertEqual(self.put(0, self.DATA[:8], name='../etc/passwd').status_code, 400)
+        self.assertEqual(self.put(0, self.DATA[:8], name='surveys/x.jpg').status_code, 400)
+        self.assertEqual(self.put(0, self.DATA[:8], sha='zz').status_code, 400)
+
+    def test_download_with_range(self):
+        default_storage.save(self.name, ContentFile(self.DATA))
+        url = '/api/sync/files/download/'
+        full = self.client_.get(url, {'name': self.name})
+        self.assertEqual((full.status_code, b''.join(full.streaming_content)), (200, self.DATA))
+        part = self.client_.get(url, {'name': self.name}, HTTP_RANGE='bytes=25-')
+        self.assertEqual(part.status_code, 206)
+        self.assertEqual(b''.join(part.streaming_content), self.DATA[25:])
+        self.assertEqual(part['Content-Range'], 'bytes 25-29/30')
+        self.assertEqual(self.device(self.pilot).get(url, {'name': self.name}).status_code, 403)
+        self.assertEqual(self.client_.get(url, {'name': 'crop_reports/missing.pdf'}).status_code, 403)
+
+    def test_new_files_get_unique_names(self):
+        a = analyses.create(land=self.land, image=ContentFile(b'x', name='DJI_0001.JPG'))
+        b = analyses.create(land=self.land, image=ContentFile(b'y', name='DJI_0001.JPG'))
+        self.assertNotEqual(a.image.name, b.image.name)
+        self.assertTrue(a.image.name.endswith('-DJI_0001.JPG'))

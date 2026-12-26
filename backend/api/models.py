@@ -3,6 +3,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from . import storage_paths
+
 
 class Land(models.Model):
     """
@@ -91,10 +93,10 @@ class ImageAnalysis(models.Model):
         related_name='created_reports',
     )
 
-    image = models.ImageField(upload_to='crop_images/%Y/%m/%d/')
-    annotated_image = models.ImageField(upload_to='crop_annotated/%Y/%m/%d/', null=True, blank=True)
+    image = models.ImageField(upload_to=storage_paths.crop_image)
+    annotated_image = models.ImageField(upload_to=storage_paths.crop_annotated, null=True, blank=True)
     # Generated PDF report (annotated image + detailed report + weather + detections).
-    report_pdf = models.FileField(upload_to='crop_reports/%Y/%m/%d/', null=True, blank=True)
+    report_pdf = models.FileField(upload_to=storage_paths.crop_report, null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     report = models.JSONField(null=True, blank=True)
     crop_health = models.JSONField(null=True, blank=True)
@@ -135,9 +137,9 @@ class AnalysisImage(models.Model):
         on_delete=models.CASCADE,
         related_name='images',
     )
-    image = models.ImageField(upload_to='crop_images/%Y/%m/%d/')
+    image = models.ImageField(upload_to=storage_paths.crop_image)
     annotated_image = models.ImageField(
-        upload_to='crop_annotated/%Y/%m/%d/', null=True, blank=True
+        upload_to=storage_paths.crop_annotated, null=True, blank=True
     )
     detections = models.JSONField(null=True, blank=True)
     crop_health = models.JSONField(null=True, blank=True)

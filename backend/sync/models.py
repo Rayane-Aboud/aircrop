@@ -114,3 +114,22 @@ class Device(models.Model):
 class Cursor(models.Model):
     key = models.CharField(max_length=60, primary_key=True)
     value = models.CharField(max_length=255)
+
+
+class SyncedFile(models.Model):
+    """
+    (laptop only) What happened to each file the local records point at.
+    A file with no row here still has to be sent or fetched.
+    """
+
+    class State(models.TextChoices):
+        UPLOADED = 'uploaded', 'On the hub (sent from here)'
+        DOWNLOADED = 'downloaded', 'Fetched from the hub'
+        REFUSED = 'refused', 'Hub refused it'
+
+    name = models.CharField(max_length=255, primary_key=True)
+    state = models.CharField(max_length=20, choices=State.choices)
+    sha256 = models.CharField(max_length=64, blank=True)
+    size = models.BigIntegerField(default=0)
+    error = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)

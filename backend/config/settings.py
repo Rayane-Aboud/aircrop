@@ -254,6 +254,13 @@ SYNC_ROLE = os.environ.get('SYNC_ROLE', 'hub')
 if SYNC_ROLE not in ('hub', 'edge'):
     raise ImproperlyConfigured("SYNC_ROLE must be 'hub' or 'edge'")
 SYNC_PULL_LAG_SECONDS = float(os.environ.get('SYNC_PULL_LAG_SECONDS', '5'))
+# Laptop: bytes of files sent (and fetched) per sync round, so a slow link
+# keeps records flowing. Which files a laptop fetches: results by default;
+# add 'crop_images/' to also fetch everyone's original photos.
+SYNC_FILE_BUDGET_MB = float(os.environ.get('SYNC_FILE_BUDGET_MB', '64'))
+SYNC_DOWNLOAD = [
+    k for k in os.environ.get('SYNC_DOWNLOAD', 'crop_annotated/,crop_reports/').split(',') if k
+]
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (

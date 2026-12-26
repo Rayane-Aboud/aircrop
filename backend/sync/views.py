@@ -7,23 +7,28 @@ Hub (cloud):
   POST /api/sync/devices/<id>/revoke/  stop a lost or retired laptop
   POST /api/sync/push/                 device token: send local changes
   GET  /api/sync/pull/?since=<seq>     device token: changes since a cursor
+  GET/PUT /api/sync/files/<sha256>/... device token: resumable upload (sync/files.py)
+  GET  /api/sync/files/download/?name= device token: download, HTTP Range
 
 Both:
   GET  /api/sync/status/               role, node, what is waiting (for the UI)
 """
 
+import re
 import uuid
 from datetime import timedelta
 
 from django.conf import settings
+from django.core.files.storage import default_storage
 from django.db import transaction
+from django.http import HttpResponse, StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from . import node
+from . import files, node
 from .apply import apply_changes
 from .auth import DeviceTokenAuthentication, hash_token, new_token
 from .models import Change, Conflict, Cursor, Device
@@ -165,4 +170,90 @@ def sync_status(request):
         'last_error': cursors.get('last_error') or None,
         'conflicts': Conflict.objects.filter(resolved=False).count(),
     })
+    from .client import pending_file_count
+
+    body['files_to_send'], body['files_to_fetch'] = pending_file_count()
     return Response(body)
+
+
+# --------------------------------------------------------------------- files
+def _device_or_403(request):
+    if not isinstance(request.auth, Device):
+        raise files.FileRefused(403, 'Sync needs a device token.')
+
+
+def _file_errors(view):
+    def wrapped(request, *args, **kwargs):
+        try:
+            return view(request, *args, **kwargs)
+        except files.FileRefused as exc:
+            return Response({'detail': str(exc)}, status=exc.status)
+    wrapped.__name__ = view.__name__
+    return wrapped
+
+
+def _name_and_size(request):
+    name = request.query_params.get('name', '')
+    files.check_name(name)
+    try:
+        size = int(request.query_params.get('size', 0))
+    except ValueError:
+        raise files.FileRefused(400, 'size must be an integer') from None
+    return name, size
+
+
+@api_view(['GET', 'PUT'])
+@authentication_classes([DeviceTokenAuthentication])
+@permission_classes([IsAuthenticated])
+@hub_only
+@_file_errors
+def file_upload(request, sha256, offset=None):
+    _device_or_403(request)
+    files.check_sha(sha256)
+    name, size = _name_and_size(request)
+    if not files.may_upload(request.user, name):
+        raise files.FileRefused(403, 'No record you may write points at this file.')
+    if request.method == 'GET':
+        return Response(files.upload_status(sha256, name))
+    if offset is None:
+        raise files.FileRefused(400, 'PUT needs an offset')
+    return Response(files.receive_chunk(sha256, name, size, int(offset), request.body))
+
+
+@api_view(['GET'])
+@authentication_classes([DeviceTokenAuthentication])
+@permission_classes([IsAuthenticated])
+@hub_only
+@_file_errors
+def file_download(request):
+    _device_or_403(request)
+    name = request.query_params.get('name', '')
+    files.check_name(name)
+    if not files.may_download(request.user, name):
+        raise files.FileRefused(403, 'You may not see this file.')
+    if not default_storage.exists(name):
+        raise files.FileRefused(404, 'Not on the hub yet.')
+    size = default_storage.size(name)
+    start = 0
+    match = re.match(r'bytes=(\d+)-$', request.headers.get('Range', ''))
+    if match:
+        start = int(match.group(1))
+        if start >= size:
+            return HttpResponse(status=416, headers={'Content-Range': f'bytes */{size}'})
+    handle = default_storage.open(name, 'rb')
+    handle.seek(start)
+
+    def stream():
+        try:
+            for block in iter(lambda: handle.read(files.CHUNK_SIZE), b''):
+                yield block
+        finally:
+            handle.close()
+
+    response = StreamingHttpResponse(stream(), content_type='application/octet-stream',
+                                     status=206 if start else 200)
+    response['Content-Length'] = str(size - start)
+    response['Accept-Ranges'] = 'bytes'
+    if start:
+        response['Content-Range'] = f'bytes {start}-{size - 1}/{size}'
+    return response
